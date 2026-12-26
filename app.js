@@ -139,18 +139,38 @@ mn.addEventListener('click',e=>{const b=e.target.closest('.p');if(!b)return;mn.c
 /* ---------- Scannen ---------- */
 const sc=$('#scan'),vid=$('video',sc),rah=$('#rahmen');let strom,lauf=0,ziel={s:'v',e:null};
 async function scanne(s='v',e=null){ziel={s,e};if(bl.open)bl.close();sc.showModal();$('#ohne').hidden=!!e;$('#scanText').textContent='Kamera startet …';const n=++lauf;
-  try{const m=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:2560},height:{ideal:1440}},audio:false});if(n!==lauf||!sc.open){m.getTracks().forEach(t=>t.stop());return}strom=m;vid.srcObject=m;await vid.play();$('#ausl').hidden=false;wache(n)}
+  try{const m=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:3840},height:{ideal:2160}},audio:false});if(n!==lauf||!sc.open){m.getTracks().forEach(t=>t.stop());return}strom=m;vid.srcObject=m;vid.style.scale='';await vid.play();
+    // Aus der Nähe stellt das iPhone nicht scharf. Mit Zoom hält man die Karte weiter weg und sie wird scharf.
+    const sp=m.getVideoTracks()[0],kann=sp.getCapabilities?.().zoom;let zoom=false;if(kann&&kann.max>=1.7)try{await sp.applyConstraints({advanced:[{zoom:Math.max(kann.min,1.7)}]});zoom=true}catch{}if(!zoom)vid.style.scale='1.6';
+    umriss.setAttribute('points','');$('#ausl').hidden=false;wache(n)}
   catch{if(n===lauf){$('#ausl').hidden=true;$('#scanText').textContent=VORSCHAU?'In der Vorschau ist die Live-Kamera gesperrt. Mit „Foto wählen“ kannst du den Scan testen.':'Keine Kamera. Erlaube sie in den Safari-Einstellungen oder wähle ein Foto.'}}}
-function stopp(){lauf++;strom?.getTracks().forEach(t=>t.stop());strom=null;vid.srcObject=null}
+function stopp(){lauf++;umriss.setAttribute('points','');strom?.getTracks().forEach(t=>t.stop());strom=null;vid.srcObject=null}
 sc.addEventListener('close',stopp);$('#scanZu').onclick=()=>sc.close();$('#scanKn').onclick=()=>scanne();$('#ohne').onclick=()=>{sc.close();suche()};
-function lage(){const v=vid.getBoundingClientRect(),r=rah.getBoundingClientRect(),W=vid.videoWidth,H=vid.videoHeight,f=Math.max(v.width/W,v.height/H),ox=(v.width-W*f)/2,oy=(v.height-H*f)/2;return{x:(r.x-v.x-ox)/f,y:(r.y-v.y-oy)/f,w:r.width/f,h:r.height/f}}
-async function wache(n){let vor=null,ruhe=0,top=0;const pause=ms=>new Promise(r=>setTimeout(r,ms));
-  while(n===lauf&&strom){await pause(120);if(vid.readyState<2)continue;const r=lage(),b=grau(vid,r.x,r.y,r.w,r.h,220);let d=99;if(vor){d=0;for(let i=0;i<b.o.length;i+=5)d+=Math.abs(b.o[i]-vor[i]);d/=b.o.length/5}vor=b.o;const s=schaerfe(b);top=Math.max(top*.985,s);
-    const da=d<9&&ecken(vid,vid.videoWidth,vid.videoHeight,r);rah.classList.toggle('gut',!!da);
-    if(!da){ruhe=0;$('#scanText').textContent='Karte in den Rahmen halten'}else if(s<35||s<top*.6){ruhe=0;$('#scanText').textContent='Noch unscharf, etwas Abstand halten'}else if(d>5){ruhe=0;$('#scanText').textContent='Ruhig halten'}else if(++ruhe>=5){$('#scanText').textContent='Aufnahme …';return ausloesen(n)}else $('#scanText').textContent='Ruhig halten'}}
-async function ausloesen(n=lauf){if(!strom)return;let best=null;for(let i=0;i<6;i++){const r=lage(),s=schaerfe(grau(vid,r.x,r.y,r.w,r.h,320));if(!best||s>best.s){const c=best?.c||leinwand(vid.videoWidth,vid.videoHeight);c.getContext('2d').drawImage(vid,0,0);best={s,c,r}}await new Promise(r=>setTimeout(r,70));if(n!==lauf)return}
-  const e=ecken(best.c,best.c.width,best.c.height,best.r);roh={c:best.c,e:e?e.e:rechteck(best.r)};fertigBild(gerade(best.c,roh.e),!!e)}
-$('#ausl').onclick=()=>{const n=++lauf;ausloesen(n)};
+// Bildausschnitt rund um den Rahmen, in Pixeln des Kamerabilds
+function lage(){const v=vid.getBoundingClientRect(),r=rah.getBoundingClientRect(),W=vid.videoWidth,H=vid.videoHeight,f=Math.max(v.width/W,v.height/H),ox=v.x+(v.width-W*f)/2,oy=v.y+(v.height-H*f)/2,m=.18*r.width,x=Math.max(0,(r.x-m-ox)/f),y=Math.max(0,(r.y-m*1.4-oy)/f);return{x,y,w:Math.min(W-x,(r.width+2*m)/f),h:Math.min(H-y,(r.height+2.8*m)/f),zeig:p=>[p[0]*f+ox,p[1]*f+oy]}}
+const umriss=$('#umriss polygon');
+async function wache(n){let reihe=[],text='',seit=0,fehlt=0,schaerfst=0,sammeln=[],start=0,daneben=0;const pause=ms=>new Promise(r=>setTimeout(r,ms)),sage=s=>{if(s!==text&&performance.now()-seit>350){text=s;seit=performance.now();$('#scanText').textContent=s}};
+  const D=(a,b)=>Math.max(...a.map((p,i)=>Math.hypot(p[0]-b[i][0],p[1]-b[i][1]))),breit=e=>Math.hypot(e[1][0]-e[0][0],e[1][1]-e[0][1]);
+  while(n===lauf&&strom){await pause(25);if(n!==lauf||vid.readyState<2)continue;const r=lage(),t=finde(vid,r),gut=t&&t.f[0]>.42&&t.f[1]>.6;
+    if(!gut){if(++fehlt>3){reihe=[];sammeln=[];umriss.setAttribute('points','');sage(fehlt>45?'Karte ganz ins Bild, etwas weiter weg halten':'Karte in die Mitte halten')}continue}fehlt=0;
+    const vor=reihe.at(-1),b=breit(t.e),nah=vor&&D(vor,t.e)<b*.11;
+    // kurzer Ausreißer: Bild überspringen; bleibt die Karte weg, neu anfangen
+    if(sammeln.length&&!nah&&++daneben<4)continue;
+    if(!nah)sammeln=[];daneben=0;reihe=nah?[...reihe,t.e].slice(-4):[t.e];
+    const m=t.e.map((_,i)=>[0,1].map(k=>{const a=reihe.slice(-3).map(e=>e[i][k]).sort((x,y)=>x-y);return a[a.length>>1]})),fest=sammeln.length||reihe.length>=3;
+    umriss.setAttribute('points',m.map(p=>r.zeig(p).map(v=>v.toFixed(1)).join()).join(' '));umriss.classList.toggle('gut',!!fest);
+    if(!fest){sage(b<r.w*.42?'Etwas näher ran':'Karte erkannt, kurz ruhig halten');continue}
+    // Aufnahme sammeln
+    const c=wache.c??=leinwand(1,1);if(c.width!==vid.videoWidth||c.height!==vid.videoHeight){c.width=vid.videoWidth;c.height=vid.videoHeight}c.getContext('2d').drawImage(vid,0,0);
+    const neu=finde(c,r),e=feiner(c,c.width,c.height,neu&&D(neu.e,t.e)<b*.11?neu.e:t.e),x=e.map(p=>p[0]),y=e.map(p=>p[1]),k=grau(c,Math.min(...x),Math.min(...y),Math.max(...x)-Math.min(...x),Math.max(...y)-Math.min(...y),300),s=schaerfe(k);schaerfst=Math.max(schaerfst*.97,s);
+    if(s<28){sage('Noch unscharf, etwas weiter weg');if(!sammeln.length||performance.now()-start<2600)continue}
+    if(s<schaerfst*.5&&sammeln.length<3&&performance.now()-start<1500)continue;
+    if(!sammeln.length)start=performance.now();const gl=glanz(k);sammeln.push({s:s*(1-Math.min(.6,gl*6)),gl,c:gerade(c,e,false),e});if(sammeln.length>8)sammeln.sort((a,b)=>b.s-a.s).pop();
+    const min=Math.min(...sammeln.map(o=>o.gl)),dauer=performance.now()-start;if(min>.012&&dauer<2600){sage('Spiegelung: Handy ganz leicht kippen');continue}
+    if(sammeln.length<4&&dauer<1000){sage('Aufnahme …');continue}
+    const kopie=leinwand(c.width,c.height);kopie.getContext('2d').drawImage(c,0,0);roh={c:kopie,e};navigator.vibrate?.(30);return fertigBild(tonwert(ohneSpiegelung(sammeln)),true)}}
+// Notfallknopf: nimmt den gefundenen Rand, sonst den Rahmen
+$('#ausl').onclick=()=>{if(!strom||!vid.videoWidth)return;lauf++;const c=leinwand(vid.videoWidth,vid.videoHeight);c.getContext('2d').drawImage(vid,0,0);const r=lage(),t=finde(c,r),w=r.w/1.36,e=t?feiner(c,c.width,c.height,t.e):rechteck({x:r.x+(r.w-w)/2,y:r.y+(r.h-w*1.4)/2,w,h:w*1.4});roh={c,e};fertigBild(gerade(c,e),!!t)};
 $('#datei').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('#scanText').textContent='Bild wird bearbeitet …';try{const u=URL.createObjectURL(f),i=new Image;i.src=u;await i.decode();const m=Math.min(1,2400/Math.max(i.naturalWidth,i.naturalHeight)),c=leinwand(Math.round(i.naturalWidth*m),Math.round(i.naturalHeight*m));c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);const r=ausFoto(c,c.width,c.height);roh={c,e:r.e};fertigBild(r.c,r.ok)}catch{$('#scanText').textContent='Dieses Bild lässt sich nicht öffnen.'}};
 let lageG=0,roh=null;
 // Von Hand zuschneiden: vier Ecken auf dem Originalbild verschieben
@@ -166,14 +186,14 @@ async function fertigBild(c,ok){lageG=0;const nr=++bildNr;sc.close();const s=sch
   if(ziel.e){const {e,s:se}=ziel;fenster(se==='r'?'Rückseite':'Neuer Scan',`<div class="gross">${k}<div><p>${esc(info(e).k.p)}</p><p>${warn}</p></div></div><div class="reihe"><button class="kn haupt" id="sOk">Bild speichern</button><div class="reihe"><button class="kn" id="sNeu">Nochmal scannen</button><button class="kn" id="sZu">Zuschnitt anpassen</button></div></div>`);
     $('#sNeu').onclick=()=>scanne(se,e);$('#sZu').onclick=zuschneiden;$('#sOk').onclick=async()=>{const y={...S.e[e.id]};await sichere(y,se,c);aendern(y);y.karte?details(y.karte):bl.close();toast('Gespeichert')};return}
   fenster('Karte erkennen',`<div class="gross">${k}<div><p id="sTxt">Name wird gelesen …</p><p>${warn}</p><div class="reihe"><button class="kn" id="sNeu">Nochmal scannen</button><button class="kn" id="sZu">Zuschnitt anpassen</button></div></div></div><div class="treffer" id="sErg"></div><div id="sForm"></div>`);$('#sNeu').onclick=()=>scanne();$('#sZu').onclick=zuschneiden;
-  const waehle=id=>{const k=K[id];$$('#sErg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===id));$('#sForm').innerHTML=formular(k)+'<div class="reihe"><button class="kn haupt" id="sOk">In die Sammlung</button></div>';formBind(k);
-    $('#sOk').onclick=async()=>{const y=formLies(k,{id:neuId(),neu:Date.now()});if(!y)return;$('#sOk').disabled=true;const z={...zugang(y)};if(!z.foto){z.quer=lageG||0;await sichere(z,'v',c);aendern(z)}fenster('Eingetragen',`<div class="gross">${karteHtml(k,info(z).v,z)}<div><p>${esc(k.p)}</p><p>${esc(text(z))}</p>${z.anz>1?`<p>Hast du jetzt ${z.anz}×.</p>`:''}</div></div><div class="reihe"><button class="kn haupt" id="sWeiter">Nächste Karte scannen</button><button class="kn" data-zu>Fertig</button></div>`);$('#sWeiter').onclick=()=>scanne()}};
+  const waehle=id=>{const k=K[id];$$('#sErg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===id));$('#sForm').innerHTML=formular(k)+'<div class="reihe"><button class="kn haupt" id="sOk">Speichern und weiter</button><button class="kn" id="sFertig">Speichern, fertig</button></div>';formBind(k);
+    const speichern=async weiter=>{const y=formLies(k,{id:neuId(),neu:Date.now()});if(!y)return;$('#sOk').disabled=$('#sFertig').disabled=true;const z={...zugang(y)};if(!z.foto){z.quer=lageG||0;await sichere(z,'v',c);aendern(z)}toast(`${k.p} gespeichert${z.anz>1?` (${z.anz}×)`:''}`);weiter?scanne():bl.close()};$('#sOk').onclick=()=>speichern(true);$('#sFertig').onclick=()=>speichern(false)};
   const liste=l=>{const d=$('#sErg');if(!d)return;d.innerHTML=l.map(k=>`<button data-k="${k.id}"><span><b>${esc(k.p)}</b><small>Nr. ${esc(k.nr)}, ${esc(k.s==='base'?'Base-Set':INSERTS.find(i=>i[0]===k.s)[1])}</small></span></button>`).join('')+'<input id="sSuch" type="search" placeholder="Andere Karte: Name oder Nummer" aria-label="Andere Karte suchen">';
     d.onclick=e=>{const b=e.target.closest('[data-k]');if(b)waehle(b.dataset.k)};$('#sSuch').onchange=e=>{const q=glatt(e.target.value);const t=saisonKarten().filter(k=>k.nr.toLowerCase()===q||glatt(k.p).includes(q)).slice(0,12);if(q&&t.length){liste(t);if(t.length===1)waehle(t[0].id)}else toast('Nichts gefunden.')}};
   let l=[],g=0;try{({l,g}=await lesen(c))}catch{}if(nr!==bildNr||!$('#sTxt'))return;lageG=g;const da=l.slice(0,6).map(x=>x.c);$('#sTxt').textContent=da.length?'Erkannt. Stimmt die Karte?':VORSCHAU?'Die Namenserkennung läuft erst in der fertigen App. Such die Karte hier unten.':'Den Namen konnte ich nicht lesen. Such die Karte unten.';liste(da);if(da.length)waehle(da[0].id)}
 
 /* ---------- Abgleich mit GitHub ---------- */
-const VERSION=3; // erhöhen, wenn sich karten.js, preise.js oder preise.yml ändern
+const VERSION=4; // erhöhen, wenn sich karten.js, preise.js oder preise.yml ändern
 let V={},stat='';
 const gh=(p,o={})=>fetch(`${GH}/repos/${V.wer}/${V.repo}${p}`,{method:o.m||'GET',cache:'no-store',headers:{Authorization:'Bearer '+V.token,Accept:o.roh?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body:o.b?JSON.stringify(o.b):undefined});
 const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)},enc=s=>new TextEncoder().encode(s);
