@@ -10,7 +10,7 @@ const hol=async k=>{const d=await db;return k in ram?ram[k]:d?new Promise(r=>{co
 const leg=async(k,v)=>{const d=await db;if(!d){ram[k]=v;return}return new Promise((r,n)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>r();t.onerror=()=>{ram[k]=v;n(t.error)}})};
 
 /* ---------- Zustand ---------- */
-let S={v:1,e:{'s-mcmillan':{id:'s-mcmillan',karte:'base-269',var:'independence',ser:5,anz:1,u:1},'s-jaguars':{id:'s-jaguars',karte:'base-274',var:'greenfootball',ser:42,anz:1,u:1}}};
+let S={v:1,e:{'s-mcmillan':{id:'s-mcmillan',karte:'base-187',var:'independence',ser:5,anz:1,u:1},'s-jaguars':{id:'s-jaguars',karte:'base-274',var:'greenfootball',ser:42,anz:1,u:1}}};
 let P={stand:null,kurs:null,w:{}},E={waehrung:'eur',sort:'nr'},akt='base',seite=0,filter='alle',such='';
 let jahr=SAISONS.at(-1);
 const saisonKarten=()=>KARTEN.filter(k=>k.j===jahr);
@@ -173,7 +173,7 @@ async function fertigBild(c,ok){lageG=0;const nr=++bildNr;sc.close();const s=sch
   let l=[],g=0;try{({l,g}=await lesen(c))}catch{}if(nr!==bildNr||!$('#sTxt'))return;lageG=g;const da=l.slice(0,6).map(x=>x.c);$('#sTxt').textContent=da.length?'Erkannt. Stimmt die Karte?':VORSCHAU?'Die Namenserkennung läuft erst in der fertigen App. Such die Karte hier unten.':'Den Namen konnte ich nicht lesen. Such die Karte unten.';liste(da);if(da.length)waehle(da[0].id)}
 
 /* ---------- Abgleich mit GitHub ---------- */
-const VERSION=2; // erhöhen, wenn sich karten.js, preise.js oder preise.yml ändern
+const VERSION=3; // erhöhen, wenn sich karten.js, preise.js oder preise.yml ändern
 let V={},stat='';
 const gh=(p,o={})=>fetch(`${GH}/repos/${V.wer}/${V.repo}${p}`,{method:o.m||'GET',cache:'no-store',headers:{Authorization:'Bearer '+V.token,Accept:o.roh?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body:o.b?JSON.stringify(o.b):undefined});
 const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)},enc=s=>new TextEncoder().encode(s);
@@ -199,7 +199,7 @@ async function holPreise(){const r=await gh('/contents/preise.json',{roh:1});if(
 function einstellungen(){bl.onclick=null;const an=!!V.token;
   fenster('Einstellungen',`<div class="abschnitt"><h3>Währung</h3><select id="wae" aria-label="Währung"><option value="eur">Euro</option><option value="usd">Dollar</option></select></div>
   <div class="abschnitt"><h3>iPhone und iPad abgleichen</h3>${VORSCHAU?'<p>Das richten wir in der fertigen App ein. In der Vorschau ist es abgeschaltet.</p>':an?`<p id="ghStat">${esc(stat||'Verbunden')}</p><p>Speicher: ${esc(V.wer)}/${esc(V.repo)}</p><div class="reihe"><button class="kn haupt" id="ghJetzt">Jetzt abgleichen</button><button class="kn weg" id="ghWeg">Verbindung trennen</button></div>`:`<p>Trag hier deinen privaten GitHub-Speicher ein. Der Schlüssel bleibt auf diesem Gerät.</p><div class="felder"><label>GitHub-Name<input id="ghWer" autocapitalize="off" autocorrect="off" spellcheck="false" value="${/\.github\.io$/.test(location.hostname)?esc(location.hostname.split('.')[0]):''}"></label><label>Privater Speicher<input id="ghRepo" autocapitalize="off" autocorrect="off" spellcheck="false" value="karten-daten"></label><label class="breit">Schlüssel<input id="ghTok" type="password" autocomplete="off" placeholder="github_pat_…"></label></div><p id="ghStat" role="status"></p><button class="kn haupt" id="ghAn">Verbinden</button>`}</div>
-  <div class="abschnitt"><h3>Preise</h3><p>${esc(P.meldung||(P.stand?'Aktualisierung jede Nacht kurz nach 0 Uhr.':'Noch keine Preise geladen.'))}</p>${an?'<button class="kn" id="prJetzt">Preise jetzt holen</button>':''}<p>Die Werte sind gerundete Schätzungen aus Verkäufen unbewerteter Karten. Einzelne Verkäufe siehst du über den eBay-Knopf bei jeder Karte.</p></div>
+  <div class="abschnitt"><h3>Preise</h3><p>${esc(P.meldung||(P.stand?'Aktualisierung jede Nacht kurz nach 0 Uhr.':'Noch keine Preise geladen.'))}</p>${an?'<button class="kn" id="prJetzt">Preise jetzt holen</button>':''}<p>Die Werte sind gerundete Schätzungen aus Verkäufen unbewerteter Karten. Einzelne Verkäufe siehst du über den eBay-Knopf bei jeder Karte.</p>${P.log?.length?`<details><summary>Protokoll der letzten Abfrage</summary><p>${P.log.map(esc).join('<br>')}</p></details>`:''}<p>App-Version ${VERSION}${P.v?`, Preisabfrage ${P.v}`:''}</p></div>
   ${VORSCHAU?'':`<div class="abschnitt"><h3>Sicherung</h3><p>Speichert deine Kartenliste ohne Fotos als Datei.</p><div class="reihe"><button class="kn" id="siAus">Sicherung speichern</button><label class="kn">Sicherung laden<input id="siEin" type="file" accept=".json,application/json" hidden></label></div></div>`}`);
   const w=$('#wae');w.value=E.waehrung;w.onchange=()=>{E.waehrung=w.value;leg('einst',E);zeig()};
   $('#ghAn')?.addEventListener('click',async()=>{const m=t=>$('#ghStat')&&($('#ghStat').textContent=t),n={wer:$('#ghWer').value.trim(),repo:$('#ghRepo').value.trim(),token:$('#ghTok').value.trim()};if(!n.wer||!n.repo||!n.token)return m('Bitte fülle alle drei Felder aus.');$('#ghAn').disabled=true;m('Verbindung wird geprüft …');V=n;
@@ -213,8 +213,11 @@ function einstellungen(){bl.onclick=null;const an=!!V.token;
   $('#siEin')?.addEventListener('change',async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!j.e||typeof j.e!=='object')throw 0;S.e=mische(S.e,j.e);await leg('sammlung',S);zeig();spaeter();toast('Sicherung geladen')}catch{toast('Das ist keine gültige Sicherung.')}})}
 
 /* ---------- Start ---------- */
-(async()=>{const s=await hol('sammlung');if(s?.e)S=s;const jj=await hol('jahr');if(SAISONS.includes(jj))jahr=jj;Object.assign(E,await hol('einst'));P=await hol('preise')||P;if(!VORSCHAU)V=await hol('verb')||{};$('#sortL').value=E.sort;
-  if(VORSCHAU){const h=(a,b)=>Array.from({length:12},(_,i)=>[new Date(Date.now()-(11-i)*7*864e5).toISOString().slice(0,10),+(a+(b-a)*i/11+Math.sin(i*1.7)*a*.07).toFixed(2)]),x=(a,b,n,t)=>{const v=h(a,b);return{u:v.at(-1)[1],n,a:t,h:v}},d=new Date;d.setHours(0,14,0,0);P={stand:d.toISOString(),kurs:.85,w:{'base-269~independence':x(24,31,4,'v'),'base-274~greenfootball':x(9,7,1,'w'),'base-269~base':x(1,1.2,9,'v')}};$('header').insertAdjacentHTML('beforebegin','<div id="vor">Vorschau: Die Preise sind erfunden.</div>');$('#app').style.gridTemplateRows='auto auto minmax(0,1fr) auto'}
+(async()=>{const s=await hol('sammlung');if(s?.e)S=s;
+  // Korrektur: gemeint war Jalen McMillan (Nr. 187), nicht Tetairoa (Nr. 269)
+  {const m=S.e['s-mcmillan'];if(m&&!m.del&&m.karte==='base-269'&&m.var==='independence'&&m.ser===5){const da=Object.values(S.e).some(e=>!e.del&&e!==m&&e.karte==='base-187'&&e.var==='independence');S.e[m.id]=da?{id:m.id,del:1,u:Date.now()}:{...m,karte:'base-187',u:Date.now()};await leg('sammlung',S)}}
+  const jj=await hol('jahr');if(SAISONS.includes(jj))jahr=jj;Object.assign(E,await hol('einst'));P=await hol('preise')||P;if(!VORSCHAU)V=await hol('verb')||{};$('#sortL').value=E.sort;
+  if(VORSCHAU){const h=(a,b)=>Array.from({length:12},(_,i)=>[new Date(Date.now()-(11-i)*7*864e5).toISOString().slice(0,10),+(a+(b-a)*i/11+Math.sin(i*1.7)*a*.07).toFixed(2)]),x=(a,b,n,t)=>{const v=h(a,b);return{u:v.at(-1)[1],n,a:t,h:v}},d=new Date;d.setHours(0,14,0,0);P={stand:d.toISOString(),kurs:.85,w:{'base-187~independence':x(14,17,4,'v'),'base-274~greenfootball':x(9,7,1,'w'),'base-269~base':x(1,1.2,9,'v')}};$('header').insertAdjacentHTML('beforebegin','<div id="vor">Vorschau: Die Preise sind erfunden.</div>');$('#app').style.gridTemplateRows='auto auto minmax(0,1fr) auto'}
   if(VORSCHAU&&S.e['s-jaguars']&&!(S.e['s-jaguars'].foto>1)&&!S.e['s-jaguars'].del){try{const r=await fetch('beispiel-jaguars.jpg');if(r.ok){const x=S.e['s-jaguars'];x.foto=1;x.quer=-1;urls.set(fname(x,'v'),URL.createObjectURL(await r.blob()))}}catch{}}
   zeig();navigator.storage?.persist?.().catch(()=>{});abgleich();addEventListener('online',abgleich);document.addEventListener('visibilitychange',()=>{if(!document.hidden)abgleich()});
   if(!VORSCHAU&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})})();

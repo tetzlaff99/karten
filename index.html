@@ -86,6 +86,7 @@ nav #scanKn{background:var(--flagge);color:#0d1218;padding:0 24px;font-size:18px
 @media(min-width:740px){main{grid-template-columns:minmax(290px,38%) minmax(0,1fr)}#liste{border-radius:0 12px 0 0}nav{grid-template-columns:1fr}nav #ordKn,nav #lisKn{display:none}nav #scanKn{justify-self:center;padding:0 40px}}
 @media(max-height:480px){header{padding-block:0;margin:0}nav{position:fixed;right:10px;bottom:4px;padding:0;z-index:3}#app{grid-template-rows:auto minmax(0,1fr)}#ordner{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 118px;padding-bottom:6px}.platz{grid-row:1/3}.blaettern{grid-template-columns:1fr 1fr}.blaettern label{grid-column:1/-1;grid-row:1}.wahl{flex-direction:column;align-items:stretch;padding-top:4px}.blaettern{padding-bottom:50px}.k .nm,.k .nm b{font-size:10.5px}.k .nr{font-size:11px}#ordner{gap:4px 6px}.wahl select{font-size:16px;flex:none}}
 
+summary{min-height:44px;line-height:44px;cursor:pointer;color:var(--leise)}
 /* Fenster */
 dialog{border:0;padding:0;color:inherit;background:var(--tafel);max-width:none;max-height:none}
 dialog::backdrop{background:#000a}
@@ -122,5 +123,5 @@ svg.kurve{width:100%;height:120px;display:block}
 <dialog id="menu"></dialog><dialog id="blatt" class="blatt"></dialog>
 <dialog id="scan"><video playsinline muted autoplay></video><div id="rahmen"></div><div id="scanText" role="status"></div><button class="zu" id="scanZu" aria-label="Schließen">×</button><div class="scanFuss"><button class="kn haupt" id="ausl">Auslösen</button><label class="kn">Foto wählen<input type="file" id="datei" accept="image/*" hidden></label><button class="kn" id="ohne">Ohne Scan suchen</button></div></dialog>
 <div id="toast" popover="manual" role="status"></div>
-<script src="karten.js"></script><script src="scan.js"></script><script src="app.js"></script>
+<script src="karten.js?v=3"></script><script src="scan.js?v=3"></script><script src="app.js?v=3"></script>
 </body></html>

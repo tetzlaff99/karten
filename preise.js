@@ -65,32 +65,37 @@ function bewerte(karte,gruppen,wunsch,grund,markt){ // gruppen: {variante:[preis
 const lies=(f,x)=>{try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch{return x}};
 
 async function lauf(){
-  const alt=lies('preise.json',{w:{},c:{}}),preise={stand:alt.stand||null,kurs:alt.kurs||null,meldung:'',w:alt.w||{},c:alt.c||{},m:alt.m||{}};
+  const alt=lies('preise.json',{w:{},c:{}}),preise={stand:alt.stand||null,kurs:alt.kurs||null,meldung:'',w:alt.w||{},c:alt.c||{},m:alt.m||{},v:3,log:[]};
   const e=Object.values(lies('sammlung.json',{e:{}}).e).filter(x=>!x.del&&K[x.karte]&&x.var!=="andere");
   const bedarf={};for(const x of e)(bedarf[x.karte]??=new Set(['base'])).add(x.var);
   const heute=new Date().toISOString().slice(0,10),key=process.env.CARD_API_KEY;
   const fertig=m=>{preise.meldung=m;fs.writeFileSync('preise.json',JSON.stringify(preise));console.log(m||'fertig')};
   try{const x=await(await fetch(EZB)).text(),m=x.match(/currency=['"]USD['"]\s+rate=['"]([\d.]+)/);if(m)preise.kurs=+(1/+m[1]).toFixed(4)}catch(f){console.log('EZB-Kurs nicht erreichbar',f.message)}
   if(!key)return fertig('Es fehlt noch der Preis-Schlüssel (CARD_API_KEY) bei GitHub.');
+  const notiz=t=>{preise.log.push(t);console.log(t)};
   let zeilen=0,stop='',ok=0;const daten={};
   const hole=async p=>{
     const lim=Math.min(+p.limit,MAX_ZEILEN-zeilen);if(lim<5){stop='Tageslimit erreicht, der Rest folgt morgen.';return[]}
     const r=await fetch(API+'?'+new URLSearchParams({...p,limit:lim}),{headers:{'x-market-api-key':key}});
     if(r.status===401||r.status===403){stop='Der Preis-Schlüssel wird nicht angenommen. Bitte bei GitHub neu eintragen.';return[]}
     if(r.status===429){stop='Tageslimit erreicht, der Rest folgt morgen.';return[]}
-    if(!r.ok){console.log('Anfrage',p.q,r.status,(await r.text()).slice(0,200));return null}
+    if(!r.ok){notiz(`Fehler ${r.status} bei „${p.q}“: ${(await r.text()).slice(0,120)}`);return null}
     const d=(await r.json()).data||[];zeilen+=d.length;ok++;return d};
   // Was kosten die eigenen nummerierten Varianten bei anderen Spielern? Einmal pro Woche neu, gespeichert wird nur der typische Preis.
   const typisch=a=>{a=[...a].sort((x,y)=>x-y);return a[Math.floor((a.length-1)*.4)]};
   for(const j of new Set(Object.keys(bedarf).filter(id=>K[id].s==='base').map(id=>K[id].j))){
     const M=preise.m[j]??={d:{}},soll=new Map([['base',null]]);
     for(const id in bedarf)if(K[id].s==='base'&&K[id].j===j)for(const k of bedarf[id]){const v=varianten(K[id]).find(v=>v.k===k);if(v&&v.run)soll.set(k,v)}
-    for(const [k,v] of soll){if(stop)break;if(M.d[k]&&new Date(heute)-new Date(M.d[k])<6*864e5)continue;
+    for(const [k,v] of soll){if(stop)break;if((M[k]||v&&M['run'+v.run])&&M.d[k]&&new Date(heute)-new Date(M.d[k])<6*864e5)continue;
       const wort=v?' '+v.n.replace(/ (Foil|\/).*|\(.*/g,'').replace(/Football|Holo|Rainbow|Diamante|Sandglitter/g,'').trim().toLowerCase():' football';
-      const rows=await hole({q:j+' topps flagship'+wort,category:'sports',date_from:new Date(Date.now()-90*864e5).toISOString().slice(0,10),limit:v?90:120,...(v?{print_run_min:v.run,print_run_max:v.run}:{})});if(!rows)continue;
-      const genau=[],lauf=[];for(const r of rows){const p=+(r.price??r.sale_price);if(!(p>0)||r.price_confirmed===false||r.grader||(r.currency&&r.currency!=='USD'))continue;const w=welche(r.title||'',{s:'base',j,markt:1});if(!w)continue;if(w===k)genau.push(p);const vv=varianten({s:'base'}).find(x=>x.k===w);if(v&&(w==='run'+v.run||vv&&vv.run===v.run))lauf.push(p)}
-      if(genau.length>=6)M[k]=rund(typisch(genau));else if(lauf.length>=6)M['run'+v.run]=rund(typisch(lauf));
-      console.log('Markt',k,rows.length,'gelesen,',genau.length,'genau,',lauf.length,'gleiche Auflage');if(!stop)M.d[k]=heute}}
+      const seit=new Date(Date.now()-90*864e5).toISOString().slice(0,10),genau=[],lauf=[],da=new Set;let gelesen=0;
+      const nimm=rows=>{gelesen+=(rows||[]).length;for(const r of rows||[]){if(da.has(r.id))continue;da.add(r.id);const p=+(r.price??r.sale_price);if(!(p>0)||r.price_confirmed===false||r.grader||(r.currency&&r.currency!=='USD'))continue;const w=welche(r.title||'',{s:'base',j,markt:1});if(!w)continue;if(w===k)genau.push(p);const vv=varianten({s:'base'}).find(x=>x.k===w);if(v&&(w==='run'+v.run||vv&&vv.run===v.run))lauf.push(p)}};
+      nimm(await hole({q:j+' topps flagship'+wort,category:'sports',date_from:seit,limit:v?90:120,...(v?{print_run_min:v.run,print_run_max:v.run}:{})}));
+      // zu wenig gefunden: ohne Auflagen-Filter suchen, die Auflage steht dann im Titel
+      if(v&&lauf.length<5&&!stop)nimm(await hole({q:j+' topps flagship'+wort,category:'sports',date_from:seit,limit:150}));
+      if(v&&lauf.length<5&&!stop)nimm(await hole({q:j+' topps football'+wort,category:'sports',date_from:seit,limit:150}));
+      if(genau.length>=5)M[k]=rund(typisch(genau));else if(lauf.length>=5)M['run'+v.run]=rund(typisch(lauf));
+      const wert=M[k]||v&&M['run'+v.run];notiz(`Vergleich ${v?v.n+' /'+v.run:'Base'}: ${gelesen} Verkäufe gelesen, ${genau.length} genau passend, ${v?lauf.length+' mit gleicher Auflage, ':''}typisch ${wert?wert+' $':'unbekannt'}`);if(wert)M.d[k]=heute}}
   const reihe=Object.keys(bedarf).sort((a,b)=>(preise.c[a]||'').localeCompare(preise.c[b]||''));
   for(const id of reihe){
     if(stop)break;
@@ -108,6 +113,7 @@ async function lauf(){
       const v=welche(s.title||'',karte);if(!v)continue;(g[v]??=[]).push(preis);
       const d=new Date(s.sale_date||s.sold_at);if(isNaN(d))continue;d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);
       ((wochen[v]??={})[d.toISOString().slice(0,10)]??=[]).push(preis)}
+    if(preise.log.length<40)notiz(`Nr. ${karte.nr} ${karte.p}: ${rows.length} gelesen, passend: ${Object.entries(g).map(([k,p])=>k+' '+p.length).join(', ')||'keine'}`);
     daten[id]={g,wochen};preise.c[id]=heute;
   }
   const grundliste=Object.entries(daten).filter(([id])=>K[id].s==='base').flatMap(([,d])=>Object.entries(d.g).filter(([k])=>k==='base').map(([,p])=>mitte(p)));
