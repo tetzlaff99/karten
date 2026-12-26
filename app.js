@@ -1,0 +1,218 @@
+const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const VORSCHAU=!!window.claude||/claude/.test(location.hostname)||/[?&]vorschau/.test(location.search);
+const GH=window.GH_API||'https://api.github.com';
+
+/* ---------- Speicher auf dem Gerät ---------- */
+const db=new Promise(r=>{try{const q=indexedDB.open('karten-ordner',1);q.onupgradeneeded=()=>q.result.createObjectStore('kv');q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)}catch{r(null)}});
+const ram={};
+const hol=async k=>{const d=await db;return k in ram?ram[k]:d?new Promise(r=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r()}):undefined};
+const leg=async(k,v)=>{const d=await db;if(!d){ram[k]=v;return}return new Promise((r,n)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>r();t.onerror=()=>{ram[k]=v;n(t.error)}})};
+
+/* ---------- Zustand ---------- */
+let S={v:1,e:{'s-mcmillan':{id:'s-mcmillan',karte:'base-269',var:'independence',ser:5,anz:1,u:1},'s-jaguars':{id:'s-jaguars',karte:'base-274',var:'greenfootball',ser:42,anz:1,u:1}}};
+let P={stand:null,kurs:null,w:{}},E={waehrung:'eur',sort:'nr'},akt='base',seite=0,filter='alle',such='';
+let jahr=SAISONS.at(-1);
+const saisonKarten=()=>KARTEN.filter(k=>k.j===jahr);
+const eintraege=()=>Object.values(S.e).filter(x=>!x.del),jahrVon=e=>e.karte?K[e.karte]?.j:e.j||2026,meine=()=>eintraege().filter(e=>jahrVon(e)===jahr);
+function info(e){ // alles Anzeigbare zu einem Eintrag
+  const k=e.karte?K[e.karte]:null,x=e.eigen||{},v=k&&varianten(k).find(v=>v.k===e.var);
+  return{k:k||{id:null,s:'extra',nr:x.nr||'',p:x.p||'Eigene Karte',t:x.t||'NFL',art:''},v:v||{k:e.var,n:x.vn||'Andere Variante',run:+x.run||0,f:'#9fb6c8'},serie:k?(k.s==='base'?'Base':INSERTS.find(i=>i[0]===k.s)[1]):x.serie||'Eigene'}}
+const wertUsd=e=>e.karte&&e.var!=='andere'?P.w[e.karte+'~'+e.var]:null;
+const geld=u=>{const eur=E.waehrung==='eur'&&P.kurs,x=eur?u*P.kurs:u;return new Intl.NumberFormat('de-DE',{style:'currency',currency:eur?'EUR':'USD',maximumFractionDigits:x>=100?0:2,minimumFractionDigits:x>=100?0:2}).format(x)};
+const bezug=e=>{const i=info(e);return(i.v.k==='base'?'':i.v.n.replace(/ \/2026$/,''))+(i.v.run?` ${e.ser||'?'}/${i.v.run}`:'')||i.serie};
+const text=e=>{const i=info(e);return[i.serie,i.v.k==='base'?'':i.v.n.replace(/ \/2026$/,'')].filter(Boolean).join(', ')+(i.v.run?` ${e.ser||'?'}/${i.v.run}`:'')};
+function aendern(e){e.u=Date.now();S.e[e.id]=e;leg('sammlung',S).catch(()=>toast('Der Speicher auf dem Gerät ist voll. Bitte Abgleich prüfen.'));zeig();spaeter()}
+let tt;function toast(t){const o=$('#toast');o.textContent=t;try{o.hidePopover()}catch{}try{o.showPopover()}catch{}clearTimeout(tt);tt=setTimeout(()=>{try{o.hidePopover()}catch{}},3200)}
+
+/* ---------- Bilder ---------- */
+const urls=new Map,laden=new Map;
+const fname=(e,s)=>`${e.id}-${s}-${e[s==='v'?'foto':'rueck']}`;
+async function bild(e,s='v'){const n=e[s==='v'?'foto':'rueck']&&fname(e,s);if(!n)return null;if(urls.has(n))return urls.get(n);
+  if(!laden.has(n))laden.set(n,(async()=>{let b=await hol('bild-'+n);if(!b&&V.token)try{const r=await gh(`/contents/fotos/${n}.jpg`,{roh:1});if(r.ok){b=await r.arrayBuffer();await leg('bild-'+n,b).catch(()=>{})}}catch{}
+    laden.delete(n);if(!b)return null;const u=URL.createObjectURL(new Blob([b],{type:'image/jpeg'}));urls.set(n,u);return u})());return laden.get(n)}
+async function sichere(e,s,c){const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.86));e[s==='v'?'foto':'rueck']=Date.now();const n=fname(e,s);await leg('bild-'+n,await b.arrayBuffer());urls.set(n,URL.createObjectURL(b));const h=await hol('hoch')||[];h.push(n);await leg('hoch',h)}
+
+function karteHtml(k,v,e,s='v'){const t=TEAMS[k.t]||TEAMS.NFL,n=k.p.replace(/ (Jr\.|Sr\.|II|III|IV)$/,'\u00a0$1').split(' ');const nach=n.length>1?n.pop():'',vor=nach?n.join(' '):'';
+  const f=e&&e[s==='v'?'foto':'rueck']?fname(e,s):'';
+  return`<div class="k${v&&v.k!=='base'?' folie':''}" style="--a:${t[1]};--b:${t[2]};--r:${v?v.f:'#e9e8e4'}"${f?` data-b="${esc(e.id)}|${s}"`:''}>${f&&urls.has(f)?`<img src="${urls.get(f)}" alt="">`:`<div class="f"><div class="tm">${k.t}</div><div class="nr${k.nr.length>3?' lang':''}">${esc(k.nr)}</div>${k.art==='rc'?'<div class="rc">RC</div>':''}<div class="nm">${esc(vor)}<b>${esc(nach||n.join(' '))}</b></div></div>`}</div>`}
+function nachladen(w){for(const o of $$('[data-b]',w)){if($('img',o))continue;const [id,s]=o.dataset.b.split('|');const e=S.e[id];if(e)bild(e,s).then(u=>{if(u&&o.isConnected&&!$('img',o))o.innerHTML=`<img src="${u}" alt="">`})}}
+
+/* ---------- Ordner ---------- */
+const nrSort=(a,b)=>KARTEN.indexOf(a.k)-KARTEN.indexOf(b.k);
+function ordnerListe(){const e=meine(),INS=INSERTS.filter(i=>i.j===jahr),h=new Map;for(const x of e){const i=info(x);if(i.k.s==='base'&&!i.v.run&&x.var!=='base'&&x.var!=='andere')h.set(x.var,1)}
+  const serien=new Set(e.map(x=>info(x).k.s));
+  return[['Sammlung',[['base','Base-Set'],...VAR.filter(v=>h.has(v.k)).map(v=>['var:'+v.k,v.n]),['limit','Limitierte Karten'],...(e.some(x=>!x.karte||x.var==='andere')?[['extra','Autogramme & Sonderkarten']]:[])]],
+  ['Deine Insert-Serien',INS.filter(i=>serien.has(i[0])).map(i=>['ins:'+i[0],i[1]])],['Weitere Insert-Serien',INS.filter(i=>!serien.has(i[0])).map(i=>['ins:'+i[0],i[1]])]]}
+function faecher(o){const e=meine(),nach={};for(const x of e)if(x.karte)(nach[x.karte]??=[]).push(x);
+  if(o==='limit'||o==='extra')return e.filter(x=>o==='limit'?info(x).v.run>0:!x.karte||x.var==='andere').sort((a,b)=>nrSort(info(a),info(b))).map(x=>({k:info(x).k,e:x,anz:x.anz}));
+  const ist=o.startsWith('ins:')?x=>!info(x).v.run&&x.var!=='andere':x=>x.var===(o==='base'?'base':o.slice(4)),s=o.startsWith('ins:')?o.slice(4):'base';
+  return saisonKarten().filter(k=>k.s===s).map(k=>{const a=nach[k.id]||[],m=a.filter(ist);return{k,e:m.find(x=>x.foto)||m[0],anz:m.reduce((n,x)=>n+x.anz,0),hin:!m.length&&a.length?a[0]:null}})}
+let F=[];const seiten=()=>Math.max(1,Math.ceil(F.length/9));
+function seiteHtml(n){const o=F.slice(n*9,n*9+9),vv=akt.startsWith('var:')?VAR.find(v=>v.k===akt.slice(4)):null;let h='';
+  for(let i=0;i<9;i++){const f=o[i];h+=!f?'<div class="tasche"></div>':`<button class="tasche${f.e?'':' leer'}" data-i="${n*9+i}" aria-label="${esc(f.k.nr+' '+f.k.p+(f.e?'':', fehlt'))}">${karteHtml(f.k,f.e?info(f.e).v:vv,f.e)}${f.anz>1?`<span class="anz">${f.anz}×</span>`:''}${f.hin?'<em>Variante</em>':f.e&&akt==='limit'?`<em>${f.e.ser||'?'}/${info(f.e).v.run}</em>`:''}</button>`}return h}
+const st=$('.stapel');
+function blatt(n){const d=document.createElement('div');d.className='seite';d.innerHTML=seiteHtml(n);nachladen(d);return d}
+function zeigOrdner(){F=faecher(akt);seite=Math.min(seite,seiten()-1);st.replaceChildren(blatt(seite));
+  const da=F.filter(f=>f.e).length;$('#ordZahl').textContent=akt==='limit'||akt==='extra'?da+(da===1?' Karte':' Karten'):`${da}/${F.length}`;
+  $('#ordWahl').innerHTML=ordnerListe().filter(g=>g[1].length).map(([g,l])=>`<optgroup label="${g}">${l.map(([k,n])=>`<option value="${k}"${k===akt?' selected':''}>${esc(n)}</option>`).join('')}</optgroup>`).join('');seitText()}
+function seitText(){$('#seitText').textContent=`Seite ${seite+1} von ${seiten()}`;const w=$('#seitWahl');w.max=seiten();w.value=seite+1;w.disabled=seiten()<2;$('#zur').disabled=!seite;$('#vorw').disabled=seite>=seiten()-1}
+// Umblättern: die obere Seite dreht sich um die Ringe links
+let zug=null;const ruhig=matchMedia('(prefers-reduced-motion:reduce)');
+function beginn(r){const z=seite+r;if(z<0||z>=seiten()||zug?.lauf)return null;const neu=blatt(z);let dreh;if(r>0){st.prepend(neu);dreh=neu.nextSibling}else{st.append(neu);dreh=neu;dreh.style.transform='rotateY(-110deg)'}return{r,z,dreh,neu,p:0}}
+const stell=(b,p)=>{b.p=Math.max(0,Math.min(1,p));b.dreh.style.transform=`rotateY(${-110*(b.r>0?b.p:1-b.p)}deg)`};
+function ende(b,ja){b.lauf=true;zug=b;const fertig=()=>{if(b.weg)return;b.weg=1;if(ja){seite=b.z;for(const c of [...st.children])if(c!==b.neu)c.remove();b.neu.style.cssText='';seitText()}else b.neu.remove(),b.dreh.style&&(b.dreh.style.cssText='');zug=null};
+  if(ruhig.matches)return fertig();b.dreh.style.transition='transform .32s ease-out';b.dreh.addEventListener('transitionend',fertig,{once:true});setTimeout(fertig,420);requestAnimationFrame(()=>stell(b,ja?1:0))}
+function blaettere(r){const b=beginn(r);if(b){b.dreh.offsetWidth;ende(b,true)}}
+const buch=$('.buch');let ab=null,schluck=0;
+buch.addEventListener('pointerdown',e=>{if(!zug)ab={x:e.clientX,y:e.clientY,t:e.timeStamp,id:e.pointerId}});
+buch.addEventListener('pointermove',e=>{if(!ab||e.pointerId!==ab.id)return;const d=e.clientX-ab.x;if(!ab.b){if(Math.abs(d)<9||Math.abs(d)<Math.abs(e.clientY-ab.y))return;ab.b=beginn(d<0?1:-1);if(!ab.b){ab=null;return}buch.setPointerCapture(e.pointerId)}stell(ab.b,(ab.b.r>0?-d:d)/(buch.clientWidth*.8))});
+const los=e=>{if(!ab)return;const b=ab.b;if(b){schluck=Date.now();ende(b,e.type!=='pointercancel'&&(b.p>.3||(b.p>.05&&e.timeStamp-ab.t<260)))}ab=null};
+buch.addEventListener('pointerup',los);buch.addEventListener('pointercancel',los);
+buch.addEventListener('click',e=>{if(Date.now()-schluck<300)return;const t=e.target.closest('[data-i]');if(t){const f=F[t.dataset.i];f.k.id?details(f.k.id):eigene(f.e)}});
+buch.addEventListener('keydown',e=>{if(e.key==='ArrowRight')blaettere(1);if(e.key==='ArrowLeft')blaettere(-1)});
+$('#zur').onclick=()=>blaettere(-1);$('#vorw').onclick=()=>blaettere(1);
+$('#seitWahl').oninput=e=>{if(zug)return;seite=e.target.value-1;st.replaceChildren(blatt(seite));seitText()};
+function oeffne(o){akt=o;seite=0;ansicht('ordner');zeigOrdner()}
+$('#ordWahl').onchange=e=>oeffne(e.target.value);
+function ansicht(a){document.body.dataset.a=a;$('#ordKn').setAttribute('aria-pressed',a==='ordner');$('#lisKn').setAttribute('aria-pressed',a==='liste')}
+$('#ordKn').onclick=()=>ansicht('ordner');$('#lisKn').onclick=()=>ansicht('liste');
+
+/* ---------- Liste ---------- */
+function trend(w){const h=w?.h;if(!h||h.length<2)return'';const [d,u]=h.at(-1),vor=[...h].reverse().find(x=>new Date(d)-new Date(x[0])>=6*864e5)||h[0],q=(u/vor[1]-1)*100;return Math.abs(q)<3?'':`<small class="${q>0?'auf':'ab'}">${q>0?'▲':'▼'} ${Math.abs(q).toFixed(0)} %</small>`}
+$('#liste').innerHTML=`<div class="summe"></div><div class="werkz"><input id="suchL" type="search" placeholder="In der Sammlung suchen" aria-label="In der Sammlung suchen"><select id="sortL" aria-label="Sortieren"><option value="nr">Nummer</option><option value="name">Name</option><option value="wert">Wert</option><option value="neu">Neueste</option></select><div class="chips"></div></div><div id="zeilen"></div>`;
+function zeigListe(){const e=meine(),alle=eintraege(),n=e.reduce((s,x)=>s+x.anz,0),mit=e.filter(wertUsd),sum=mit.reduce((s,x)=>s+wertUsd(x).u*x.anz,0),ohne=e.length-mit.length;
+  $('.summe').innerHTML=`<div><span>Geschätzter Wert</span><strong>${mit.length?'ca. '+geld(sum):'–'}</strong></div><span>${n} ${n===1?'Karte':'Karten'}${ohne?`<br>${ohne} noch ohne Preis`:''}${alle.length>e.length?`<br>Alle Saisons: ca. ${geld(alle.filter(wertUsd).reduce((s,x)=>s+wertUsd(x).u*x.anz,0))}`:''}</span>`;
+  $('.chips').innerHTML=[['alle','Alle'],['rc','Rookies'],['limit','Limitiert'],['dop','Doppelte']].map(([k,t])=>`<button data-f="${k}" aria-pressed="${filter===k}">${t}</button>`).join('');
+  const q=glatt(such);let l=e.map(x=>({x,i:info(x),w:wertUsd(x)})).filter(({x,i})=>(filter==='alle'||(filter==='rc'?i.k.art==='rc':filter==='limit'?i.v.run:x.anz>1))&&(!q||glatt([i.k.nr,i.k.p,TEAMS[i.k.t]?.[0],text(x)].join(' ')).includes(q)));
+  l.sort({nr:(a,b)=>nrSort(a.i,b.i),name:(a,b)=>a.i.k.p.split(' ').slice(1).join().localeCompare(b.i.k.p.split(' ').slice(1).join()),wert:(a,b)=>(b.w?.u||0)-(a.w?.u||0),neu:(a,b)=>(b.x.neu||0)-(a.x.neu||0)}[E.sort]);
+  $('#zeilen').innerHTML=l.map(({x,i,w})=>`<button class="zeile" data-e="${esc(x.id)}">${karteHtml(i.k,i.v,x)}<span><b>${esc(i.k.p)}</b><small>Nr. ${esc(i.k.nr)}, ${esc(text(x))}${x.anz>1?`, ${x.anz}×`:''}</small></span><span class="w">${w?(w.a==='v'?'':'ca. ')+geld(w.u):'–'}${trend(w)}</span></button>`).join('')||`<p class="leerhinweis">${e.length?'Keine Karte passt zu dieser Auswahl.':'Noch keine Karten. Tippe auf „Karte scannen“.'}</p>`;nachladen($('#zeilen'))}
+$('#liste').addEventListener('click',e=>{const f=e.target.closest('[data-f]'),z=e.target.closest('[data-e]');if(f){filter=f.dataset.f;zeigListe()}if(z){const x=S.e[z.dataset.e];x.karte?details(x.karte):eigene(x)}});
+$('#suchL').oninput=e=>{such=e.target.value;zeigListe()};$('#sortL').onchange=e=>{E.sort=e.target.value;leg('einst',E);zeigListe()};
+function zeigStand(){const d=P.stand&&new Date(P.stand);$('#stand').innerHTML=d?`Preise: Stand<br>${d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'2-digit'})}, ${d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr`:'Noch keine<br>Preise'}
+function zeigJahr(){const m=SAISONS.at(-1);$('#jahrWahl').innerHTML=[...SAISONS].reverse().map(j=>`<option value="${j}"${j===jahr?' selected':''}>Saison ${j}</option>`).join('')+`<option disabled>Saison ${m+1} (folgt)</option>`;$('.ruecken').textContent=jahr}
+$('#jahrWahl').onchange=e=>{jahr=+e.target.value;akt='base';seite=0;filter='alle';leg('jahr',jahr);zeig()};
+function zeig(){zeigJahr();zeigStand();zeigListe();if(!zug)zeigOrdner()}
+
+/* ---------- Fenster ---------- */
+const bl=$('#blatt'),mn=$('#menu');
+function fenster(titel,html){bl.innerHTML=`<div class="kopf"><h2>${esc(titel)}</h2><button class="zu" data-zu aria-label="Schließen">×</button></div>${html}`;if(!bl.open)bl.showModal();bl.scrollTop=0;nachladen(bl)}
+for(const d of[bl,mn])d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-zu]'))d.close()});
+const varWahl=(k,s)=>{const v=varianten(k),o=l=>l.map(x=>`<option value="${x.k}"${x.k===s?' selected':''}>${esc(x.n)}${x.run&&x.run!==2026?' /'+x.run:''}</option>`).join('');return`<optgroup label="Nicht nummeriert">${o(v.filter(x=>!x.run))}</optgroup><optgroup label="Nummeriert">${o(v.filter(x=>x.run))}</optgroup><option value="andere"${s==='andere'?' selected':''}>Andere Variante …</option>`};
+const formular=(k,e)=>`<div class="felder" data-form><label class="breit">Variante<select id="fVar">${varWahl(k,e?.var||'base')}</select></label><label class="breit" id="lVn">Name der Variante<input id="fVn" value="${esc(e?.eigen?.vn||'')}"></label><label id="lSer">Deine Nummer<input id="fSer" inputmode="numeric" placeholder="z. B. 5" value="${esc(e?.ser||'')}"></label><label id="lRun">Auflage<input id="fRun" inputmode="numeric" placeholder="z. B. 99" value="${esc(e?.eigen?.run||'')}"></label><label>Anzahl<input id="fAnz" inputmode="numeric" value="${e?.anz||1}"></label></div>`;
+function formBind(k){const f=()=>{const a=$('#fVar').value==='andere',v=varianten(k).find(v=>v.k===$('#fVar').value);$('#lVn').hidden=$('#lRun').hidden=!a;$('#lSer').hidden=!a&&!v?.run};$('#fVar').onchange=f;f()}
+function formLies(k,e){const zahl=i=>Math.max(0,parseInt($(i).value)||0),a=$('#fVar').value,v=varianten(k).find(v=>v.k===a),ser=(a==='andere'||v?.run)?zahl('#fSer'):0,run=a==='andere'?zahl('#fRun'):v.run;if(run&&ser>run){toast(`Die Nummer kann nicht größer als ${run} sein.`);return null}
+  return Object.assign(e,{karte:k.id,var:a,ser,anz:Math.max(1,zahl('#fAnz')),eigen:a==='andere'?{vn:$('#fVn').value.trim()||'Andere Variante',run}:undefined})}
+const neuId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const ARTEN={v:n=>`Durchschnitt aus ${n} Verkäufen`,w:n=>`Schätzung, erst ${n===1?'ein Verkauf':n+' Verkäufe'} gefunden`,s:()=>'Schätzung aus anderen Varianten dieser Karte',g:()=>'Grobe Schätzung, zu dieser Karte gibt es keine Verkäufe'};
+function kurve(w){const h=w?.h;if(!h||h.length<2)return h?'<p>Die Kurve erscheint, sobald mehrere Tage gesammelt sind.</p>':'';const W=560,H=120,t=h.map(x=>+new Date(x[0])),u=h.map(x=>x[1]),a=Math.min(...u),b=Math.max(...u),s=b-a||b||1,X=i=>4+(t[i]-t[0])/(t.at(-1)-t[0]||1)*(W-8),Y=v=>92-(v-a)/s*68,d=x=>new Date(x).toLocaleDateString('de-DE',{day:'numeric',month:'short'});
+  return`<svg class="kurve" viewBox="0 0 ${W} ${H}" role="img" aria-label="Preisverlauf von ${geld(u[0])} bis ${geld(u.at(-1))}"><polyline points="${u.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}" fill="none" stroke="#f1f0ec" stroke-width="3" stroke-linejoin="round"/><circle cx="${X(u.length-1)}" cy="${Y(u.at(-1))}" r="5" fill="#f1f0ec"/><g fill="#b3c6d6" font-size="17"><text x="4" y="14">Hoch ${geld(b)}, tief ${geld(a)}</text><text x="4" y="116">${d(t[0])}</text><text x="${W-4}" y="116" text-anchor="end">${d(t.at(-1))}</text></g></svg>`}
+const ebay=(k,v)=>'https://www.ebay.com/sch/i.html?'+new URLSearchParams({_nkw:`${k.j} topps ${k.p}${k.s==='base'?'':' '+(INSERTS.find(i=>i[0]===k.s)?.[2]||'')}${v&&v.k!=='base'?' '+v.n.replace(/ \(.*| \/.*/g,''):''}${v?.run?' /'+v.run:''}`,LH_Sold:1,LH_Complete:1,_sop:13});
+const zaehler=(v,n)=>`<div class="zaehl"><button data-m="-1" data-v="${v}" aria-label="Eine weniger"${n?'':' disabled'}>−</button><output aria-label="Anzahl">${n}</output><button data-m="1" data-v="${v}" aria-label="Eine mehr">+</button></div>`;
+function menge(id,v,d){const x=eintraege().find(e=>e.karte===id&&e.var===v);if(!x)d>0&&aendern({id:neuId(),neu:Date.now(),karte:id,var:v,ser:0,anz:1});else if(x.anz+d<1)return weg(x,id);else aendern({...x,anz:x.anz+d});const o=bl.scrollTop;details(id);bl.scrollTop=o}
+function weg(x,id){const vor={...x};aendern({id:x.id,del:1});details(id);$('#neu').insertAdjacentHTML('afterbegin','<p>Aus der Sammlung genommen. <button class="kn" id="undo">Rückgängig</button></p>');$('#undo').onclick=()=>{aendern(vor);details(id)}}
+function details(id){const k=K[id],a=eintraege().filter(e=>e.karte===id),e=a.find(x=>x.foto)||a[0],i=e&&info(e),team=TEAMS[k.t][0];
+  fenster(k.p,`<div class="gross${e?.quer&&e.foto?' q'+(e.quer<0?'l':'r'):''}"><button data-dreh="v" aria-label="Karte umdrehen">${karteHtml(k,i?.v,e)}</button><div><p>Nr. ${esc(k.nr)}, ${esc(k.s==='base'?'Base-Set':INSERTS.find(x=>x[0]===k.s)[1])}</p><p>${esc(team)}</p>${k.art==='rc'?'<p>Rookie-Karte</p>':''}<p>${a.length?(e.rueck?'Tippe auf die Karte, um sie umzudrehen.':''):'Diese Karte fehlt dir noch.'}</p></div></div>
+  ${a.map(x=>{const j=info(x),w=wertUsd(x);return`<div class="expl"><div class="oben"><h3>${esc(bezug(x))}</h3><b>${w?(w.a==='v'?'':'ca. ')+geld(w.u):'–'}</b></div><p>${w?ARTEN[w.a](w.n):x.var==='andere'?'Für eigene Varianten gibt es keinen Preis.':'Der Preis kommt mit der nächsten Aktualisierung.'}</p>${w&&x.anz>1?`<p>${x.anz} Stück zusammen ca. ${geld(w.u*x.anz)}</p>`:''}${kurve(w)}<div class="reihe">${j.v.run||x.var==='andere'?'':zaehler(x.var,x.anz)}<a class="kn" target="_blank" rel="noopener" href="${esc(ebay(k,j.v))}">Letzte Verkäufe bei eBay</a><button class="kn" data-foto="${x.id}">${x.foto?'Neu scannen':'Scannen'}</button><button class="kn" data-rueck="${x.id}">Rückseite ${x.rueck?'ersetzen':'hinzufügen'}</button>${x.foto?`<button class="kn" data-quer="${x.id}">Bild drehen</button>`:''}<button class="kn" data-edit="${x.id}">Bearbeiten</button></div></div>`}).join('')}
+  ${a.some(x=>x.var==='base')?'':`<div class="expl"><div class="oben" style="align-items:center"><h3>${k.s==='base'?'Base':'Normale Version'}</h3>${zaehler('base',0)}</div></div>`}
+  <div class="abschnitt" id="neu"><button class="kn haupt" data-plus>Variante eintragen</button></div>`);
+  bl.onclick=async z=>{const t=z.target.closest('button');if(!t)return;const d=t.dataset;
+    if(d.m)menge(id,d.v,+d.m);else if(d.dreh&&e?.rueck){d.dreh=d.dreh==='v'?'r':'v';t.innerHTML=karteHtml(k,i.v,e,d.dreh);nachladen(t)}
+    else if(d.quer){const x=S.e[d.quer];aendern({...x,quer:x.quer===-1?1:x.quer===1?0:-1});details(id)}else if(d.foto)scanne('v',S.e[d.foto]);else if(d.rueck)scanne('r',S.e[d.rueck]);
+    else if('plus'in d||d.edit){const x=d.edit&&S.e[d.edit];$('#neu').innerHTML=`<h3>${x?'Eintrag bearbeiten':'Karte eintragen'}</h3>${formular(k,x)}<div class="reihe"><button class="kn haupt" data-ok>Speichern</button>${x?'<button class="kn weg" data-del>Aus der Sammlung löschen</button>':''}</div>`;formBind(k);$('#neu').scrollIntoView({block:'nearest'});
+      $('[data-ok]').onclick=()=>{const y=formLies(k,x?{...x}:{id:neuId(),neu:Date.now()});if(y){x?aendern(y):zugang(y);details(id);toast('Gespeichert')}};
+      if(x)$('[data-del]').onclick=()=>weg(x,id)}}}
+// Doppelte ohne Seriennummer erhöhen die Anzahl, statt einen zweiten Eintrag anzulegen
+function zugang(y){const da=!info(y).v.run&&y.var!=='andere'&&y.karte&&eintraege().find(e=>e.karte===y.karte&&e.var===y.var&&e.id!==y.id);if(da){const z={...da,anz:da.anz+y.anz};aendern(z);return z}aendern(y);return y}
+function eigene(e){const x=e?.eigen||{},s=(l,v)=>l.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('');bl.onclick=null;
+  fenster(e?x.p||'Sonderkarte':'Autogramm oder Trikotkarte',`${e?`<div class="gross">${karteHtml(info(e).k,info(e).v,e)}<div><p>${esc(text(e))}</p><p>Für Sonderkarten holt die App keine Preise.</p></div></div>`:'<p>Diese Karten stehen nicht einzeln in der Liste. Trag sie hier selbst ein.</p>'}<div class="felder"><label class="breit">Spieler<input id="xP" list="namen" value="${esc(x.p||'')}"></label><datalist id="namen">${[...new Set(KARTEN.filter(k=>!['team','kombi'].includes(k.art)).map(k=>k.p))].map(n=>`<option>${esc(n)}</option>`).join('')}</datalist><label>Art<select id="xS">${s(EXTRA,x.serie)}</select></label><label>Team<select id="xT">${Object.entries(TEAMS).map(([k,t])=>`<option value="${k}"${k===(x.t||'NFL')?' selected':''}>${t[0]}</option>`).join('')}</select></label><label>Kartennummer<input id="xN" value="${esc(x.nr||'')}" placeholder="z. B. 91A-TM"></label><label>Variante<input id="xV" value="${esc(x.vn||'')}" placeholder="z. B. Gold"></label><label>Deine Nummer<input id="xSer" inputmode="numeric" value="${e?.ser||''}"></label><label>Auflage<input id="xRun" inputmode="numeric" value="${x.run||''}"></label></div><div class="reihe"><button class="kn haupt" id="xOk">Speichern</button>${e?'<button class="kn" id="xFoto">Scannen</button><button class="kn weg" id="xDel">Löschen</button>':''}</div>`);
+  $('#xP').onchange=()=>{const k=KARTEN.find(k=>k.p===$('#xP').value);if(k)$('#xT').value=k.t};
+  $('#xOk').onclick=()=>{const p=$('#xP').value.trim();if(!p)return toast('Bitte trag noch den Spieler ein.');const y={...(e||{id:neuId(),neu:Date.now(),anz:1,j:jahr}),karte:null,var:'andere',ser:parseInt($('#xSer').value)||0,eigen:{p,serie:$('#xS').value,t:$('#xT').value,nr:$('#xN').value.trim(),vn:$('#xV').value.trim()||$('#xS').value,run:parseInt($('#xRun').value)||0}};aendern(y);bl.close();toast('Gespeichert')};
+  if(e){$('#xFoto').onclick=()=>scanne('v',e);$('#xDel').onclick=()=>{aendern({id:e.id,del:1});bl.close();toast('Gelöscht')}}}
+function suche(c){fenster('Karte suchen',`<input id="suchA" type="search" placeholder="Name, Team oder Nummer" aria-label="Alle Karten durchsuchen"><div class="treffer" id="erg"></div><button class="kn" id="xNeu">Autogramm oder Trikotkarte eintragen</button>`);
+  const f=()=>{const q=glatt($('#suchA').value),l=q?saisonKarten().filter(k=>k.nr.toLowerCase()===q||glatt(k.nr+' '+k.p+' '+TEAMS[k.t][0]).includes(q)).slice(0,40):[];$('#erg').innerHTML=l.map(k=>`<button data-k="${k.id}"><span><b>${esc(k.p)}</b><small>Nr. ${esc(k.nr)}, ${esc(k.s==='base'?'Base-Set':INSERTS.find(i=>i[0]===k.s)[1])}</small></span></button>`).join('')||(q?'<p>Nichts gefunden.</p>':'')};
+  $('#suchA').oninput=f;$('#xNeu').onclick=()=>eigene();bl.onclick=e=>{const b=e.target.closest('[data-k]');if(b)(c||details)(b.dataset.k)};$('#suchA').focus()}
+$('#menuKn').onclick=()=>{const z=o=>{const f=faecher(o);return o==='limit'||o==='extra'?f.length:f.filter(x=>x.e).length+'/'+f.length};
+  mn.innerHTML=`<h2>Menü</h2><button class="p" data-m="suche">Alle Karten durchsuchen</button><button class="p" data-m="dop">Doppelte Karten</button><button class="p" data-m="einst">Einstellungen</button>${ordnerListe().filter(g=>g[1].length).map(([g,l])=>`<h3>${g}</h3>${l.map(([k,n])=>`<button class="p" data-o="${k}">${esc(n)}<span>${z(k)}</span></button>`).join('')}`).join('')}`;mn.showModal();mn.scrollTop=0};
+mn.addEventListener('click',e=>{const b=e.target.closest('.p');if(!b)return;mn.close();const d=b.dataset;if(d.o)oeffne(d.o);if(d.m==='suche')suche();if(d.m==='einst')einstellungen();if(d.m==='dop'){filter='dop';ansicht('liste');zeigListe()}});
+
+/* ---------- Scannen ---------- */
+const sc=$('#scan'),vid=$('video',sc),rah=$('#rahmen');let strom,lauf=0,ziel={s:'v',e:null};
+async function scanne(s='v',e=null){ziel={s,e};if(bl.open)bl.close();sc.showModal();$('#ohne').hidden=!!e;$('#scanText').textContent='Kamera startet …';const n=++lauf;
+  try{const m=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:2560},height:{ideal:1440}},audio:false});if(n!==lauf||!sc.open){m.getTracks().forEach(t=>t.stop());return}strom=m;vid.srcObject=m;await vid.play();$('#ausl').hidden=false;wache(n)}
+  catch{if(n===lauf){$('#ausl').hidden=true;$('#scanText').textContent=VORSCHAU?'In der Vorschau ist die Live-Kamera gesperrt. Mit „Foto wählen“ kannst du den Scan testen.':'Keine Kamera. Erlaube sie in den Safari-Einstellungen oder wähle ein Foto.'}}}
+function stopp(){lauf++;strom?.getTracks().forEach(t=>t.stop());strom=null;vid.srcObject=null}
+sc.addEventListener('close',stopp);$('#scanZu').onclick=()=>sc.close();$('#scanKn').onclick=()=>scanne();$('#ohne').onclick=()=>{sc.close();suche()};
+function lage(){const v=vid.getBoundingClientRect(),r=rah.getBoundingClientRect(),W=vid.videoWidth,H=vid.videoHeight,f=Math.max(v.width/W,v.height/H),ox=(v.width-W*f)/2,oy=(v.height-H*f)/2;return{x:(r.x-v.x-ox)/f,y:(r.y-v.y-oy)/f,w:r.width/f,h:r.height/f}}
+async function wache(n){let vor=null,ruhe=0,top=0;const pause=ms=>new Promise(r=>setTimeout(r,ms));
+  while(n===lauf&&strom){await pause(120);if(vid.readyState<2)continue;const r=lage(),b=grau(vid,r.x,r.y,r.w,r.h,220);let d=99;if(vor){d=0;for(let i=0;i<b.o.length;i+=5)d+=Math.abs(b.o[i]-vor[i]);d/=b.o.length/5}vor=b.o;const s=schaerfe(b);top=Math.max(top*.985,s);
+    const da=d<9&&ecken(vid,vid.videoWidth,vid.videoHeight,r);rah.classList.toggle('gut',!!da);
+    if(!da){ruhe=0;$('#scanText').textContent='Karte in den Rahmen halten'}else if(s<35||s<top*.6){ruhe=0;$('#scanText').textContent='Noch unscharf, etwas Abstand halten'}else if(d>5){ruhe=0;$('#scanText').textContent='Ruhig halten'}else if(++ruhe>=5){$('#scanText').textContent='Aufnahme …';return ausloesen(n)}else $('#scanText').textContent='Ruhig halten'}}
+async function ausloesen(n=lauf){if(!strom)return;let best=null;for(let i=0;i<6;i++){const r=lage(),s=schaerfe(grau(vid,r.x,r.y,r.w,r.h,320));if(!best||s>best.s){const c=best?.c||leinwand(vid.videoWidth,vid.videoHeight);c.getContext('2d').drawImage(vid,0,0);best={s,c,r}}await new Promise(r=>setTimeout(r,70));if(n!==lauf)return}
+  const e=ecken(best.c,best.c.width,best.c.height,best.r);roh={c:best.c,e:e?e.e:rechteck(best.r)};fertigBild(gerade(best.c,roh.e),!!e)}
+$('#ausl').onclick=()=>{const n=++lauf;ausloesen(n)};
+$('#datei').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;$('#scanText').textContent='Bild wird bearbeitet …';try{const u=URL.createObjectURL(f),i=new Image;i.src=u;await i.decode();const m=Math.min(1,2400/Math.max(i.naturalWidth,i.naturalHeight)),c=leinwand(Math.round(i.naturalWidth*m),Math.round(i.naturalHeight*m));c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);const r=ausFoto(c,c.width,c.height);roh={c,e:r.e};fertigBild(r.c,r.ok)}catch{$('#scanText').textContent='Dieses Bild lässt sich nicht öffnen.'}};
+let lageG=0,roh=null;
+// Von Hand zuschneiden: vier Ecken auf dem Originalbild verschieben
+function zuschneiden(){const {c}=roh,e=roh.e.map(p=>[...p]);fenster('Zuschnitt anpassen','<p>Zieh die vier Punkte auf die Ecken der Karte.</p><svg id="zug"></svg><div class="reihe"><button class="kn haupt" id="zOk">Übernehmen</button></div>');
+  const s=$('#zug'),r=c.width/26;s.setAttribute('viewBox',`0 0 ${c.width} ${c.height}`);s.innerHTML=`<image href="${c.toDataURL('image/jpeg',.7)}" width="${c.width}" height="${c.height}"/><polygon fill="#ffffff1c" stroke="#fff" stroke-width="${r/6}"/>${e.map((_,i)=>`<circle data-p="${i}" r="${r}" fill="#0008" stroke="#fff" stroke-width="${r/6}"/>`).join('')}`;
+  const mal=()=>{$('polygon',s).setAttribute('points',e.join(' '));$$('circle',s).forEach((o,i)=>{o.setAttribute('cx',e[i][0]);o.setAttribute('cy',e[i][1])})};mal();let a=-1,v;
+  const ort=ev=>{const b=s.getBoundingClientRect(),f=c.width/b.width;return[(ev.clientX-b.x)*f,(ev.clientY-b.y)*f]};
+  s.onpointerdown=ev=>{const p=ort(ev),d=e.map(q=>Math.hypot(q[0]-p[0],q[1]-p[1]));a=d.indexOf(Math.min(...d));if(d[a]>c.width/6){a=-1;return}v=[e[a][0]-p[0],e[a][1]-p[1]];s.setPointerCapture(ev.pointerId)};
+  s.onpointermove=ev=>{if(a<0)return;const p=ort(ev);e[a]=[Math.max(0,Math.min(c.width,p[0]+v[0])),Math.max(0,Math.min(c.height,p[1]+v[1]))];mal()};s.onpointerup=s.onpointercancel=()=>{a=-1};
+  $('#zOk').onclick=()=>{roh.e=e;fertigBild(gerade(c,e),true)}}
+let bildNr=0;
+async function fertigBild(c,ok){lageG=0;const nr=++bildNr;sc.close();const s=schaerfe(grau(c,0,0,c.width,c.height,320)),warn=s<45?'Das Bild wirkt unscharf. Am besten noch einmal scannen.':!ok?'Der Kartenrand war nicht klar zu sehen. Ein dunkler, einfarbiger Untergrund hilft.':'',src=c.toDataURL('image/jpeg',.85),k=`<button class="k" style="padding:0" disabled><img src="${src}" alt="Dein Scan"></button>`;bl.onclick=null;
+  if(ziel.e){const {e,s:se}=ziel;fenster(se==='r'?'Rückseite':'Neuer Scan',`<div class="gross">${k}<div><p>${esc(info(e).k.p)}</p><p>${warn}</p></div></div><div class="reihe"><button class="kn haupt" id="sOk">Bild speichern</button><div class="reihe"><button class="kn" id="sNeu">Nochmal scannen</button><button class="kn" id="sZu">Zuschnitt anpassen</button></div></div>`);
+    $('#sNeu').onclick=()=>scanne(se,e);$('#sZu').onclick=zuschneiden;$('#sOk').onclick=async()=>{const y={...S.e[e.id]};await sichere(y,se,c);aendern(y);y.karte?details(y.karte):bl.close();toast('Gespeichert')};return}
+  fenster('Karte erkennen',`<div class="gross">${k}<div><p id="sTxt">Name wird gelesen …</p><p>${warn}</p><div class="reihe"><button class="kn" id="sNeu">Nochmal scannen</button><button class="kn" id="sZu">Zuschnitt anpassen</button></div></div></div><div class="treffer" id="sErg"></div><div id="sForm"></div>`);$('#sNeu').onclick=()=>scanne();$('#sZu').onclick=zuschneiden;
+  const waehle=id=>{const k=K[id];$$('#sErg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k===id));$('#sForm').innerHTML=formular(k)+'<div class="reihe"><button class="kn haupt" id="sOk">In die Sammlung</button></div>';formBind(k);
+    $('#sOk').onclick=async()=>{const y=formLies(k,{id:neuId(),neu:Date.now()});if(!y)return;$('#sOk').disabled=true;const z={...zugang(y)};if(!z.foto){z.quer=lageG||0;await sichere(z,'v',c);aendern(z)}fenster('Eingetragen',`<div class="gross">${karteHtml(k,info(z).v,z)}<div><p>${esc(k.p)}</p><p>${esc(text(z))}</p>${z.anz>1?`<p>Hast du jetzt ${z.anz}×.</p>`:''}</div></div><div class="reihe"><button class="kn haupt" id="sWeiter">Nächste Karte scannen</button><button class="kn" data-zu>Fertig</button></div>`);$('#sWeiter').onclick=()=>scanne()}};
+  const liste=l=>{const d=$('#sErg');if(!d)return;d.innerHTML=l.map(k=>`<button data-k="${k.id}"><span><b>${esc(k.p)}</b><small>Nr. ${esc(k.nr)}, ${esc(k.s==='base'?'Base-Set':INSERTS.find(i=>i[0]===k.s)[1])}</small></span></button>`).join('')+'<input id="sSuch" type="search" placeholder="Andere Karte: Name oder Nummer" aria-label="Andere Karte suchen">';
+    d.onclick=e=>{const b=e.target.closest('[data-k]');if(b)waehle(b.dataset.k)};$('#sSuch').onchange=e=>{const q=glatt(e.target.value);const t=saisonKarten().filter(k=>k.nr.toLowerCase()===q||glatt(k.p).includes(q)).slice(0,12);if(q&&t.length){liste(t);if(t.length===1)waehle(t[0].id)}else toast('Nichts gefunden.')}};
+  let l=[],g=0;try{({l,g}=await lesen(c))}catch{}if(nr!==bildNr||!$('#sTxt'))return;lageG=g;const da=l.slice(0,6).map(x=>x.c);$('#sTxt').textContent=da.length?'Erkannt. Stimmt die Karte?':VORSCHAU?'Die Namenserkennung läuft erst in der fertigen App. Such die Karte hier unten.':'Den Namen konnte ich nicht lesen. Such die Karte unten.';liste(da);if(da.length)waehle(da[0].id)}
+
+/* ---------- Abgleich mit GitHub ---------- */
+let V={},stat='';
+const gh=(p,o={})=>fetch(`${GH}/repos/${V.wer}/${V.repo}${p}`,{method:o.m||'GET',cache:'no-store',headers:{Authorization:'Bearer '+V.token,Accept:o.roh?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body:o.b?JSON.stringify(o.b):undefined});
+const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)},enc=s=>new TextEncoder().encode(s);
+async function setze(pfad,bytes,sha,msg){return gh('/contents/'+pfad,{m:'PUT',b:{message:msg,content:b64(bytes),...(sha?{sha}:{})}})}
+async function gitSha(u){const k=enc(`blob ${u.length}\0`),a=new Uint8Array(k.length+u.length);a.set(k);a.set(u,k.length);return[...new Uint8Array(await crypto.subtle.digest('SHA-1',a))].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function einrichten(){ // Programmdateien für die nächtliche Preisabfrage in den privaten Speicher legen
+  for(const [von,nach] of[['karten.js','karten.js'],['preise.js','preise.js'],['preise.yml','.github/workflows/preise.yml']]){const u=new Uint8Array(await(await fetch(von,{cache:'no-store'})).arrayBuffer()),r=await gh('/contents/'+nach);let sha;if(r.ok){sha=(await r.json()).sha;if(sha===await gitSha(u))continue}
+    const w=await setze(nach,u,sha,'Preisabfrage eingerichtet');if(!w.ok)throw Error(w.status===403||w.status===404?'Dem Schlüssel fehlt ein Recht. Er braucht Contents, Workflows und Actions, jeweils „Read and write“.':`GitHub meldet Fehler ${w.status} bei ${nach}.`)}}
+const mische=(a,b)=>{const e={...a};for(const [k,x] of Object.entries(b))if(!e[k]||x.u>e[k].u)e[k]=x;return e};
+let laeuft=null,nochmal=false,sp;const spaeter=()=>{if(!V.token)return;clearTimeout(sp);sp=setTimeout(abgleich,2500)};
+function abgleich(){if(!V.token)return Promise.resolve();if(laeuft){nochmal=true;return laeuft}laeuft=(async()=>{try{
+    let offen=await hol('hoch')||[];const gut=new Set;for(const n of offen){const b=await hol('bild-'+n);if(b){const r=await setze(`fotos/${n}.jpg`,new Uint8Array(b),null,'Foto');if(!r.ok&&r.status!==422)throw Error('Ein Foto ließ sich nicht hochladen (Fehler '+r.status+').')}gut.add(n)}
+    if(gut.size)await leg('hoch',(await hol('hoch')||[]).filter(n=>!gut.has(n)));
+    for(let i=0;i<5;i++){const r=await gh('/contents/sammlung.json');if(r.status===401)throw Error('Der GitHub-Schlüssel ist abgelaufen oder falsch.');if(!r.ok&&r.status!==404)throw Error('GitHub meldet Fehler '+r.status+'.');
+      let sha,fern={};if(r.ok){const j=await r.json();sha=j.sha;fern=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content.replace(/\s/g,'')),c=>c.charCodeAt()))).e||{}}
+      S.e=mische(S.e,fern);await leg('sammlung',S);const neu=Object.entries(S.e).some(([k,x])=>!fern[k]||fern[k].u!==x.u);if(!neu)break;
+      const w=await setze('sammlung.json',enc(JSON.stringify(S)),sha,'Sammlung');if(w.ok)break;if(w.status!==409&&w.status!==422)throw Error('GitHub meldet Fehler '+w.status+'.');await new Promise(r=>setTimeout(r,500*(i+1)))}
+    await holPreise();stat='Zuletzt abgeglichen: '+new Date().toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr'}
+  catch(f){stat=f instanceof TypeError?'Gerade keine Verbindung. Die App gleicht später ab.':f.message;if(!(f instanceof TypeError))toast(stat)}
+  finally{laeuft=null;if($('#ghStat'))$('#ghStat').textContent=stat;if(!bl.open||$('#ghStat'))zeig();else{zeigStand();zeigListe()}if(nochmal){nochmal=false;spaeter()}}})();return laeuft}
+async function holPreise(){const r=await gh('/contents/preise.json',{roh:1});if(r.ok){P=await r.json();P.w??={};await leg('preise',P)}}
+function einstellungen(){bl.onclick=null;const an=!!V.token;
+  fenster('Einstellungen',`<div class="abschnitt"><h3>Währung</h3><select id="wae" aria-label="Währung"><option value="eur">Euro</option><option value="usd">Dollar</option></select></div>
+  <div class="abschnitt"><h3>iPhone und iPad abgleichen</h3>${VORSCHAU?'<p>Das richten wir in der fertigen App ein. In der Vorschau ist es abgeschaltet.</p>':an?`<p id="ghStat">${esc(stat||'Verbunden')}</p><p>Speicher: ${esc(V.wer)}/${esc(V.repo)}</p><div class="reihe"><button class="kn haupt" id="ghJetzt">Jetzt abgleichen</button><button class="kn weg" id="ghWeg">Verbindung trennen</button></div>`:`<p>Trag hier deinen privaten GitHub-Speicher ein. Der Schlüssel bleibt auf diesem Gerät.</p><div class="felder"><label>GitHub-Name<input id="ghWer" autocapitalize="off" autocorrect="off" spellcheck="false" value="${/\.github\.io$/.test(location.hostname)?esc(location.hostname.split('.')[0]):''}"></label><label>Privater Speicher<input id="ghRepo" autocapitalize="off" autocorrect="off" spellcheck="false" value="karten-daten"></label><label class="breit">Schlüssel<input id="ghTok" type="password" autocomplete="off" placeholder="github_pat_…"></label></div><p id="ghStat" role="status"></p><button class="kn haupt" id="ghAn">Verbinden</button>`}</div>
+  <div class="abschnitt"><h3>Preise</h3><p>${esc(P.meldung||(P.stand?'Aktualisierung jede Nacht kurz nach 0 Uhr.':'Noch keine Preise geladen.'))}</p>${an?'<button class="kn" id="prJetzt">Preise jetzt holen</button>':''}<p>Die Werte sind gerundete Schätzungen aus Verkäufen unbewerteter Karten. Einzelne Verkäufe siehst du über den eBay-Knopf bei jeder Karte.</p></div>
+  ${VORSCHAU?'':`<div class="abschnitt"><h3>Sicherung</h3><p>Speichert deine Kartenliste ohne Fotos als Datei.</p><div class="reihe"><button class="kn" id="siAus">Sicherung speichern</button><label class="kn">Sicherung laden<input id="siEin" type="file" accept=".json,application/json" hidden></label></div></div>`}`);
+  const w=$('#wae');w.value=E.waehrung;w.onchange=()=>{E.waehrung=w.value;leg('einst',E);zeig()};
+  $('#ghAn')?.addEventListener('click',async()=>{const m=t=>$('#ghStat')&&($('#ghStat').textContent=t),n={wer:$('#ghWer').value.trim(),repo:$('#ghRepo').value.trim(),token:$('#ghTok').value.trim()};if(!n.wer||!n.repo||!n.token)return m('Bitte fülle alle drei Felder aus.');$('#ghAn').disabled=true;m('Verbindung wird geprüft …');V=n;
+    try{const r=await gh('');if(r.status===401)throw Error('GitHub nimmt den Schlüssel nicht an. Kopiere ihn noch einmal vollständig.');if(!r.ok)throw Error('Der Speicher wurde nicht gefunden. Prüfe Name, Speicher und ob der Schlüssel für ihn freigegeben ist.');const j=await r.json();if(!j.private)throw Error('Dieser Speicher ist öffentlich. Stell ihn bei GitHub auf „Private“, sonst sind deine Fotos für alle sichtbar.');
+      V.zweig=j.default_branch;m('Preisabfrage wird eingerichtet …');await einrichten();await leg('verb',V);const h=[];for(const e of eintraege()){if(e.foto)h.push(fname(e,'v'));if(e.rueck)h.push(fname(e,'r'))}const schon=[];for(const x of h)if(await hol('bild-'+x))schon.push(x);await leg('hoch',schon);await abgleich();einstellungen();toast('Verbunden')}
+    catch(f){V={};m(f instanceof TypeError?'Keine Verbindung zu GitHub.':f.message);if($('#ghAn'))$('#ghAn').disabled=false}});
+  $('#ghJetzt')?.addEventListener('click',()=>{$('#ghStat').textContent='Abgleich läuft …';abgleich()});
+  $('#ghWeg')?.addEventListener('click',async()=>{V={};await leg('verb',{});einstellungen();toast('Getrennt. Die Karten bleiben auf dem Gerät.')});
+  $('#prJetzt')?.addEventListener('click',async e=>{const b=e.target;b.disabled=true;const alt=P.stand+P.meldung;try{await abgleich();const r=await gh('/actions/workflows/preise.yml/dispatches',{m:'POST',b:{ref:V.zweig||'main'}});if(!r.ok)throw 0;b.textContent='Läuft, dauert 1 bis 3 Minuten …';for(let i=0;i<12;i++){await new Promise(r=>setTimeout(r,20000));await holPreise();if(P.stand+P.meldung!==alt)break}zeig();if(b.isConnected)einstellungen();toast(P.meldung||(P.stand+P.meldung!==alt?'Preise aktualisiert':'Noch nichts Neues. Schau später noch mal.'))}catch{b.disabled=false;b.textContent='Preise jetzt holen';toast('Start nicht möglich. Prüfe, ob der Schlüssel das Recht „Actions“ hat.')}});
+  $('#siAus')?.addEventListener('click',()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='Karten-Sicherung.json';a.click()});
+  $('#siEin')?.addEventListener('change',async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!j.e||typeof j.e!=='object')throw 0;S.e=mische(S.e,j.e);await leg('sammlung',S);zeig();spaeter();toast('Sicherung geladen')}catch{toast('Das ist keine gültige Sicherung.')}})}
+
+/* ---------- Start ---------- */
+(async()=>{const s=await hol('sammlung');if(s?.e)S=s;const jj=await hol('jahr');if(SAISONS.includes(jj))jahr=jj;Object.assign(E,await hol('einst'));P=await hol('preise')||P;if(!VORSCHAU)V=await hol('verb')||{};$('#sortL').value=E.sort;
+  if(VORSCHAU){const h=(a,b)=>Array.from({length:12},(_,i)=>[new Date(Date.now()-(11-i)*7*864e5).toISOString().slice(0,10),+(a+(b-a)*i/11+Math.sin(i*1.7)*a*.07).toFixed(2)]),x=(a,b,n,t)=>{const v=h(a,b);return{u:v.at(-1)[1],n,a:t,h:v}},d=new Date;d.setHours(0,14,0,0);P={stand:d.toISOString(),kurs:.85,w:{'base-269~independence':x(24,31,4,'v'),'base-274~greenfootball':x(9,7,1,'w'),'base-269~base':x(1,1.2,9,'v')}};$('header').insertAdjacentHTML('beforebegin','<div id="vor">Vorschau: Die Preise sind erfunden.</div>');$('#app').style.gridTemplateRows='auto auto minmax(0,1fr) auto'}
+  if(VORSCHAU&&S.e['s-jaguars']&&!(S.e['s-jaguars'].foto>1)&&!S.e['s-jaguars'].del){try{const r=await fetch('beispiel-jaguars.jpg');if(r.ok){const x=S.e['s-jaguars'];x.foto=1;x.quer=-1;urls.set(fname(x,'v'),URL.createObjectURL(await r.blob()))}}catch{}}
+  zeig();navigator.storage?.persist?.().catch(()=>{});abgleich();addEventListener('online',abgleich);document.addEventListener('visibilitychange',()=>{if(!document.hidden)abgleich()});
+  if(!VORSCHAU&&'serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})})();
