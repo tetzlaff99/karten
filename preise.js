@@ -13,16 +13,21 @@ const rund=x=>{if(x>=100)return Math.round(x);const p=Math.pow(10,1-Math.floor(M
 const RAUS=/\b(autos?|autographs?|autographed|signed|signatures?|relics?|patch|jersey|rpa|lots?|bundle|u pick|you pick|pick your|pick a|choose|complete|set break|psa|bgs|sgc|cgc|graded|slab|reprint|custom|digital|bunt|finest|cosmic|bowman|heritage|midnight|resurgence|oversized|jumbo card)\b/;
 const NICHT_BASE=/\b(chrome|1991|91|1957|57|insert|flagship collection|machines|nfl stars|1000 yard|4000 yard|wild card|pressure cookers?|billboard|struttin|greats|companion|divisional|greatest hits|big ticket|big time|all kings|profiles|conference kings|all hail|highlight reels?|ring of honor|funko|island ink)\b/;
 
+// Für den Marktvergleich: Titel zählt nur, wenn ein Spieler oder Team aus der Checkliste vorkommt
+const ANDERER_SPORT=/\b(baseball|mlb|basketball|nba|wnba|soccer|ufc|hockey|f1|series (1|2|one|two)|update)\b/;
+const namen={};const spieler=(t,j)=>{if(ANDERER_SPORT.test(t))return null;return(namen[j]??=[...new Set(KARTEN.filter(k=>k.j===j&&k.s==='base'&&k.art!=='kombi').map(k=>kern(k.p)))]).find(n=>t.includes(n))};
+
 function welche(titel,karte){ // Variante aus dem Verkaufstitel, null = passt nicht sicher
   let t=' '+klein(titel)+' ';
   if(!new RegExp('\\b'+karte.j+'\\b').test(t)||!/\btopps\b/.test(t))return null;
   const ins=karte.s!=='base'&&INSERTS.find(i=>i[0]===karte.s);
   if(ins&&/^(SBOC|CEOC)$/.test(ins[0])){if(!/oversized|jumbo/.test(t))return null}else if(RAUS.test(t)&&!(ins&&ins[0]==='II'))return null;
-  const name=kern(karte.p);
-  if(karte.art==='team'||karte.art==='kombi'){if(!new RegExp('#\\s?'+karte.nr+'\\b(?!\\/)').test(t))return null;if(karte.art==='team'&&!t.includes(klein(TEAMS[karte.t][0]).split(' ').pop()))return null}
+  const name=karte.markt?'':kern(karte.p);
+  if(karte.markt){const d=spieler(t,karte.j);if(!d)return null;t=t.replace(d,' ')}
+  else if(karte.art==='team'||karte.art==='kombi'){if(!new RegExp('#\\s?'+karte.nr+'\\b(?!\\/)').test(t))return null;if(karte.art==='team'&&!t.includes(klein(TEAMS[karte.t][0]).split(' ').pop()))return null}
   else{if(!name.split(' ').every(w=>t.includes(w)))return null;t=t.replace(name,' ')}
   if(!ins){if(NICHT_BASE.test(t))return null;
-    for(const m of t.matchAll(/#\s?(\d+)\b(?!\s?\/)/g))if(m[1]!==karte.nr)return null}
+    if(!karte.markt)for(const m of t.matchAll(/#\s?(\d+)\b(?!\s?\/)/g))if(m[1]!==karte.nr)return null}
   else{if(!ins[2].split(' ').every(w=>t.includes(w)))return null;
     if(!/chrome/.test(ins[2])&&/\bchrome\b/.test(t))return null;
     if(ins[0]==='TD'&&/machines/.test(t))return null}
@@ -43,20 +48,24 @@ function welche(titel,karte){ // Variante aus dem Verkaufstitel, null = passt ni
 const mitte=p=>{const m=median(p),g=p.filter(x=>x<=m*3&&x>=m/3);return g.reduce((a,b)=>a+b,0)/g.length};
 const fakt=(karte,k)=>{if(/^run/.test(k))return faktorRun(+k.slice(3));const v=varianten(karte).find(v=>v.k===k);return v?(v.run?faktorRun(v.run):v.x):2.5};
 
-function bewerte(karte,gruppen,wunsch,grund){ // gruppen: {variante:[preise]}
+function bewerte(karte,gruppen,wunsch,grund,markt){ // gruppen: {variante:[preise]}
   const V=varianten(karte).find(v=>v.k===wunsch),eigene=[...(gruppen[wunsch]||[]),...(V&&V.run?gruppen['run'+V.run]||[]:[])].slice(0,10);
   const andere=Object.entries(gruppen).filter(([k,p])=>k!==wunsch&&p.length&&!(V&&V.run&&k==='run'+V.run)).flatMap(([k,p])=>Array(Math.min(3,p.length)).fill(mitte(p)/fakt(karte,k)*fakt(karte,wunsch)));
-  const schaetz=andere.length?median(andere):grund?grund*fakt(karte,wunsch):null;
+  // Marktvergleich: typischer Preis dieser Variante, angepasst daran, wie gefragt genau diese Karte ist
+  const mv=markt&&V&&V.run&&(markt[wunsch]||markt['run'+V.run]);let vergleich=null;
+  if(mv){const b=gruppen.base,staerke=b&&b.length>1&&markt.base?Math.max(.45,Math.min(5,mitte(b)/markt.base)):1;vergleich=mv*Math.pow(staerke,.7)}
+  const schaetz=vergleich||(andere.length?median(andere):grund?grund*fakt(karte,wunsch):null);
   const n=eigene.length;
   if(n>=3)return{u:rund(mitte(eigene)),n,a:'v'};
   if(n)return{u:rund(schaetz?Math.exp((Math.log(mitte(eigene))*n+Math.log(schaetz))/(n+1)):mitte(eigene)),n,a:'w'};
+  if(vergleich)return{u:rund(schaetz),n:0,a:'m'};
   if(andere.length)return{u:rund(schaetz),n:0,a:'s'};
   return schaetz?{u:rund(schaetz),n:0,a:'g'}:null;
 }
 const lies=(f,x)=>{try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch{return x}};
 
 async function lauf(){
-  const alt=lies('preise.json',{w:{},c:{}}),preise={stand:alt.stand||null,kurs:alt.kurs||null,meldung:'',w:alt.w||{},c:alt.c||{}};
+  const alt=lies('preise.json',{w:{},c:{}}),preise={stand:alt.stand||null,kurs:alt.kurs||null,meldung:'',w:alt.w||{},c:alt.c||{},m:alt.m||{}};
   const e=Object.values(lies('sammlung.json',{e:{}}).e).filter(x=>!x.del&&K[x.karte]&&x.var!=="andere");
   const bedarf={};for(const x of e)(bedarf[x.karte]??=new Set(['base'])).add(x.var);
   const heute=new Date().toISOString().slice(0,10),key=process.env.CARD_API_KEY;
@@ -71,6 +80,17 @@ async function lauf(){
     if(r.status===429){stop='Tageslimit erreicht, der Rest folgt morgen.';return[]}
     if(!r.ok){console.log('Anfrage',p.q,r.status,(await r.text()).slice(0,200));return null}
     const d=(await r.json()).data||[];zeilen+=d.length;ok++;return d};
+  // Was kosten die eigenen nummerierten Varianten bei anderen Spielern? Einmal pro Woche neu, gespeichert wird nur der typische Preis.
+  const typisch=a=>{a=[...a].sort((x,y)=>x-y);return a[Math.floor((a.length-1)*.4)]};
+  for(const j of new Set(Object.keys(bedarf).filter(id=>K[id].s==='base').map(id=>K[id].j))){
+    const M=preise.m[j]??={d:{}},soll=new Map([['base',null]]);
+    for(const id in bedarf)if(K[id].s==='base'&&K[id].j===j)for(const k of bedarf[id]){const v=varianten(K[id]).find(v=>v.k===k);if(v&&v.run)soll.set(k,v)}
+    for(const [k,v] of soll){if(stop)break;if(M.d[k]&&new Date(heute)-new Date(M.d[k])<6*864e5)continue;
+      const wort=v?' '+v.n.replace(/ (Foil|\/).*|\(.*/g,'').replace(/Football|Holo|Rainbow|Diamante|Sandglitter/g,'').trim().toLowerCase():' football';
+      const rows=await hole({q:j+' topps flagship'+wort,category:'sports',date_from:new Date(Date.now()-90*864e5).toISOString().slice(0,10),limit:v?90:120,...(v?{print_run_min:v.run,print_run_max:v.run}:{})});if(!rows)continue;
+      const genau=[],lauf=[];for(const r of rows){const p=+(r.price??r.sale_price);if(!(p>0)||r.price_confirmed===false||r.grader||(r.currency&&r.currency!=='USD'))continue;const w=welche(r.title||'',{s:'base',j,markt:1});if(!w)continue;if(w===k)genau.push(p);const vv=varianten({s:'base'}).find(x=>x.k===w);if(v&&(w==='run'+v.run||vv&&vv.run===v.run))lauf.push(p)}
+      if(genau.length>=6)M[k]=rund(typisch(genau));else if(lauf.length>=6)M['run'+v.run]=rund(typisch(lauf));
+      console.log('Markt',k,rows.length,'gelesen,',genau.length,'genau,',lauf.length,'gleiche Auflage');if(!stop)M.d[k]=heute}}
   const reihe=Object.keys(bedarf).sort((a,b)=>(preise.c[a]||'').localeCompare(preise.c[b]||''));
   for(const id of reihe){
     if(stop)break;
@@ -93,7 +113,9 @@ async function lauf(){
   const grundliste=Object.entries(daten).filter(([id])=>K[id].s==='base').flatMap(([,d])=>Object.entries(d.g).filter(([k])=>k==='base').map(([,p])=>mitte(p)));
   const grund=grundliste.length?median(grundliste):null;
   for(const [id,d] of Object.entries(daten))for(const k of bedarf[id]){
-    const b=bewerte(K[id],d.g,k,K[id].s==='base'?grund:null),s=id+'~'+k,vor=preise.w[s];if(!b)continue;
+    const b=bewerte(K[id],d.g,k,K[id].s==='base'?grund:null,K[id].s==='base'?preise.m[K[id].j]:null),s=id+'~'+k;let vor=preise.w[s];if(!b)continue;
+    if(vor&&/[sg]/.test(vor.a)&&vor.a!==b.a)vor=null; // andere Rechenweise, die alte Kurve wäre irreführend
+    
     let h=vor?.h||Object.entries(d.wochen[k]||{}).filter(([w,p])=>p.length>1&&w<heute).map(([w,p])=>[w,rund(mitte(p))]).sort();
     if(h.at(-1)?.[0]===heute)h.pop();h.push([heute,b.u]);preise.w[s]={...b,h:h.slice(-400)};
   }
