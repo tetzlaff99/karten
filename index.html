@@ -10,6 +10,7 @@
 @font-face{font-family:Saira;font-weight:700;src:url(saira-condensed-latin-700-normal.woff2);font-display:swap}
 :root{color-scheme:dark;--nacht:#080c12;--tafel:#141a22;--feld:#0d1218;--licht:#f1f0ec;--leise:#9aa5b1;--flagge:#f1f0ec;--linie:#28313c;--oben:env(safe-area-inset-top,0px);--unten:env(safe-area-inset-bottom,0px);--sys:-apple-system,system-ui,"Segoe UI",sans-serif;--sch:Saira,"Avenir Next Condensed","Arial Narrow",sans-serif}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+@media(display-mode:standalone){html,body{height:100vh!important}}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
 body{background:var(--nacht);color:var(--licht);font:16px/1.45 var(--sys);-webkit-text-size-adjust:100%}
 h1,h2,h3{font-family:var(--sch);font-weight:700;line-height:1.1;margin:0}
@@ -105,7 +106,7 @@ dialog::backdrop{background:#000a}
 .expl p{margin:4px 0 8px;font-size:14px;color:var(--leise)}.reihe{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.reihe .kn{padding:0 14px;min-height:44px;font-size:15px}
 svg.kurve{width:100%;height:120px;display:block}
 .abschnitt{border-top:1px solid #ffffff26;padding:16px 0}.abschnitt h3{font-size:20px;margin-bottom:6px}.abschnitt p{margin:4px 0 10px;font-size:15px;color:var(--leise)}
-.treffer{display:grid;gap:6px;margin:10px 0}.treffer button{display:flex;gap:10px;align-items:center;text-align:left;min-height:50px;padding:4px 12px;border-radius:5px;background:#0d1218;width:100%}.treffer button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--flagge)}.treffer b{font:600 18px/1.15 var(--sch);display:block}.treffer small{color:var(--leise);font-size:14px}
+.treffer{display:grid;gap:6px;margin:10px 0}#sErg{max-height:250px;overflow-y:auto}.treffer button{display:flex;gap:10px;align-items:center;text-align:left;min-height:50px;padding:4px 12px;border-radius:5px;background:#0d1218;width:100%}.treffer button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--flagge)}.treffer b{font:600 18px/1.15 var(--sch);display:block}.treffer small{color:var(--leise);font-size:14px}
 #toast{position:fixed;left:50%;bottom:calc(84px + var(--unten));translate:-50% 0;background:var(--licht);color:#111;padding:11px 18px;border-radius:5px;width:max-content;max-width:88vw;font-weight:600;z-index:9;border:0;margin:0;inset-block-start:auto}
 #scan{width:100vw;height:100dvh;background:#000;overflow:hidden}
 #scan video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -123,5 +124,5 @@ svg.kurve{width:100%;height:120px;display:block}
 <dialog id="menu"></dialog><dialog id="blatt" class="blatt"></dialog>
 <dialog id="scan"><video playsinline muted autoplay></video><div id="rahmen"></div><svg id="umriss" aria-hidden="true"><polygon/></svg><div id="scanText" role="status"></div><button class="zu" id="scanZu" aria-label="Schließen">×</button><div class="scanFuss"><button class="kn" id="ausl">Auslösen</button><label class="kn">Foto wählen<input type="file" id="datei" accept="image/*" hidden></label><button class="kn" id="ohne">Ohne Scan suchen</button></div></dialog>
 <div id="toast" popover="manual" role="status"></div>
-<script src="karten.js?v=4"></script><script src="scan.js?v=4"></script><script src="app.js?v=4"></script>
+<script src="karten.js?v=6"></script><script src="scan.js?v=6"></script><script src="app.js?v=6"></script>
 </body></html>

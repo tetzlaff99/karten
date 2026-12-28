@@ -11,7 +11,7 @@ const kern=p=>klein(p).replace(/\b(jr|sr|ii|iii|iv)\b/g,'').replace(/\s+/g,' ').
 const median=a=>{a=[...a].sort((x,y)=>x-y);const m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2};
 const rund=x=>{if(x>=100)return Math.round(x);const p=Math.pow(10,1-Math.floor(Math.log10(x)));return Math.max(.01,Math.round(x*p)/p)};
 const RAUS=/\b(autos?|autographs?|autographed|signed|signatures?|relics?|patch|jersey|rpa|lots?|bundle|u pick|you pick|pick your|pick a|choose|complete|set break|psa|bgs|sgc|cgc|graded|slab|reprint|custom|digital|bunt|finest|cosmic|bowman|heritage|midnight|resurgence|oversized|jumbo card)\b/;
-const NICHT_BASE=/\b(chrome|1991|91|1957|57|insert|flagship collection|machines|nfl stars|1000 yard|4000 yard|wild card|pressure cookers?|billboard|struttin|greats|companion|divisional|greatest hits|big ticket|big time|all kings|profiles|conference kings|all hail|highlight reels?|ring of honor|funko|island ink)\b/;
+const NICHT_BASE=/\b(chrome|1991|91|1957|57|insert|flagship collection|machines|all topps|nfl stars|1000 yard|4000 yard|wild card|pressure cookers?|billboard|struttin|greats|companion|divisional|greatest hits|big ticket|big time|all kings|profiles|conference kings|all hail|highlight reels?|ring of honor|funko|island ink)\b/;
 
 // Für den Marktvergleich: Titel zählt nur, wenn ein Spieler oder Team aus der Checkliste vorkommt
 const ANDERER_SPORT=/\b(baseball|mlb|basketball|nba|wnba|soccer|ufc|hockey|f1|series (1|2|one|two)|update)\b/;
@@ -32,30 +32,35 @@ function welche(titel,karte){ // Variante aus dem Verkaufstitel, null = passt ni
     if(!/chrome/.test(ins[2])&&/\bchrome\b/.test(t))return null;
     if(ins[0]==='TD'&&/machines/.test(t))return null}
   const V=varianten(karte),lauf=t.match(/(?:\b\d{1,4}\s?|\s|#|#d\s?|of\s)\/\s?(\d{1,4})\b/)||t.match(/\b1\s?of\s?(1)\b/);
-  const art=/sand/.test(t)?/sand/i:/diamante/.test(t)?/diamante/i:/holo/.test(t)?/holo/i:/rainbow/.test(t)?/rainbow/i:/leather|pigskin|football parallel/.test(t)?/football/i:null;
+  const art=/sand|glitter/.test(t)?/sand/i:/diamante/.test(t)?/diamante/i:/holo/.test(t)?/holo/i:/rainbow/.test(t)?/rainbow/i:/leather|pigskin|football parallel/.test(t)?/football/i:null;
   if(lauf){const r=+lauf[1],kand=V.filter(v=>v.run===r);if(!kand.length)return null;if(kand.length===1)return kand[0].k;
     const g=art&&kand.filter(v=>art.test(v.n));if(g&&g.length===1)return g[0].k;
-    const w=kand.filter(v=>/independence|camo|canvas/i.test(v.n)&&t.includes(klein(v.n).split(' ')[0]));return w.length===1?w[0].k:'run'+r}
+    const w=kand.filter(v=>/independence|camo|canvas|vintage|clear|number|true photo/i.test(v.n)&&t.includes(klein(v.n).split(' ')[0]));return w.length===1?w[0].k:'run'+r}
   if(ins)return /pink crackle/.test(t)?'pinkcrackle':/crackle/.test(t)?'crackle':/\bpink\b/.test(t)?'pink':/refractor|parallel|foil|\/|\b(blue|green|purple|gold|orange|red|black)\b/.test(t)?null:'base';
   for(const [re,k] of [[/independence/,'independence'],[/\bcamo\b/,'camo'],[/canvas/,'canvas'],[/union jack blue/,'ujblue'],[/union jack/,'ujrainbow'],[/big ben/,'bigben'],[/tudor/,'tudor'],[/crown jewel/,'crown'],[/pink diamante/,'pinkdiamante'],[/aqua.*rainbow/,'aquarainbow'],[/aqua/,'aquaholo'],[/crackle/,'silvercrackle'],[/foilboard/,'foilboard']])if(re.test(t))return k;
   const zwei=t.match(/\b(white|purple|yellow|green|gold|orange|black) ?(&|and|\/) ?blue\b|\bblue ?(&|and|\/) ?yellow\b/);
   if(zwei)return {white:'whiteblue',purple:'purpleblue',green:'greenblue',gold:'goldblue',orange:'orangeblue',black:'blackblue'}[zwei[1]]||'blueyellow';
   if(/\b(gold|green|orange|black|red|purple|yellow|blue|pink)\b/.test(t))return null;
   if(art)return {sand:'sandglitter',diamante:'diamante',holo:'holo',rainbow:'rainbow',football:'football'}[art.source];
-  return /parallel|foil|refractor|\bssp\b|\bsp\b|variation|variant|short print|vintage|clear|true photo/.test(t)?null:'base';
+  return /parallel|foil|refractor|\bssp\b|\bsp\b|variation|variant|short print|vintage|clear|true photo|disco|mirror|sparkle|exclusive|walmart|target|fanatics|logo|border|color|silver|shimmer|mosaic|error|rare/.test(t)?null:'base';
 }
 // Mittelwert ohne Ausreißer: alles über dem 3-fachen oder unter einem Drittel des Medians fliegt raus
 const mitte=p=>{const m=median(p),g=p.filter(x=>x<=m*3&&x>=m/3);return g.reduce((a,b)=>a+b,0)/g.length};
 const fakt=(karte,k)=>{if(/^run/.test(k))return faktorRun(+k.slice(3));const v=varianten(karte).find(v=>v.k===k);return v?(v.run?faktorRun(v.run):v.x):2.5};
 
+// Bei nicht nummerierten Karten verfälschen falsch beschriftete Varianten den Preis immer nach oben.
+// Deshalb zählt das untere Drittel der Verkäufe statt des Durchschnitts, und wenige Verkäufe werden zum typischen Preis hingezogen.
+const unten=p=>{const a=[...p].sort((x,y)=>x-y);return a[Math.floor((a.length-1)*.3)]};
 function bewerte(karte,gruppen,wunsch,grund,markt){ // gruppen: {variante:[preise]}
-  const V=varianten(karte).find(v=>v.k===wunsch),eigene=[...(gruppen[wunsch]||[]),...(V&&V.run?gruppen['run'+V.run]||[]:[])].slice(0,10);
-  const andere=Object.entries(gruppen).filter(([k,p])=>k!==wunsch&&p.length&&!(V&&V.run&&k==='run'+V.run)).flatMap(([k,p])=>Array(Math.min(3,p.length)).fill(mitte(p)/fakt(karte,k)*fakt(karte,wunsch)));
+  const V=varianten(karte).find(v=>v.k===wunsch),eigene=[...(gruppen[wunsch]||[]),...(V&&V.run?gruppen['run'+V.run]||[]:[])].slice(0,V&&V.run?10:30);
+  const andere=Object.entries(gruppen).filter(([k,p])=>k!==wunsch&&p.length&&!(V&&V.run&&k==='run'+V.run)).flatMap(([k,p])=>Array(Math.min(3,p.length)).fill((/^run/.test(k)||varianten(karte).find(v=>v.k===k)?.run?mitte(p):unten(p))/fakt(karte,k)*fakt(karte,wunsch)));
   // Marktvergleich: typischer Preis dieser Variante, angepasst daran, wie gefragt genau diese Karte ist
   const mv=markt&&V&&V.run&&(markt[wunsch]||markt['run'+V.run]);let vergleich=null;
-  if(mv){const b=gruppen.base,staerke=b&&b.length>1&&markt.base?Math.max(.45,Math.min(5,mitte(b)/markt.base)):1;vergleich=mv*Math.pow(staerke,.7)}
+  if(mv){const b=gruppen.base,staerke=b&&b.length>1&&markt.base?Math.max(.45,Math.min(5,unten(b)/markt.base)):1;vergleich=mv*Math.pow(staerke,.7)}
   const schaetz=vergleich||(andere.length?median(andere):grund?grund*fakt(karte,wunsch):null);
   const n=eigene.length;
+  if(!(V&&V.run)&&n){
+    const b=markt&&markt.base?markt.base*fakt(karte,wunsch):null,z=2,w=b?Math.exp((Math.log(unten(eigene))*n+Math.log(b)*z)/(n+z)):unten(eigene);return{u:rund(w),n,a:n>=4?'v':'w'}}
   if(n>=3)return{u:rund(mitte(eigene)),n,a:'v'};
   if(n)return{u:rund(schaetz?Math.exp((Math.log(mitte(eigene))*n+Math.log(schaetz))/(n+1)):mitte(eigene)),n,a:'w'};
   if(vergleich)return{u:rund(schaetz),n:0,a:'m'};
@@ -65,7 +70,7 @@ function bewerte(karte,gruppen,wunsch,grund,markt){ // gruppen: {variante:[preis
 const lies=(f,x)=>{try{return JSON.parse(fs.readFileSync(f,'utf8'))}catch{return x}};
 
 async function lauf(){
-  const alt=lies('preise.json',{w:{},c:{}}),preise={stand:alt.stand||null,kurs:alt.kurs||null,meldung:'',w:alt.w||{},c:alt.c||{},m:alt.m||{},v:3,log:[]};
+  const alt=lies('preise.json',{w:{},c:{}}),preise={stand:alt.stand||null,kurs:alt.kurs||null,meldung:'',w:alt.w||{},c:alt.c||{},m:alt.m||{},v:6,log:[]};
   const e=Object.values(lies('sammlung.json',{e:{}}).e).filter(x=>!x.del&&K[x.karte]&&x.var!=="andere");
   const bedarf={};for(const x of e)(bedarf[x.karte]??=new Set(['base'])).add(x.var);
   const heute=new Date().toISOString().slice(0,10),key=process.env.CARD_API_KEY;
@@ -82,8 +87,9 @@ async function lauf(){
     if(!r.ok){notiz(`Fehler ${r.status} bei „${p.q}“: ${(await r.text()).slice(0,120)}`);return null}
     const d=(await r.json()).data||[];zeilen+=d.length;ok++;return d};
   // Was kosten die eigenen nummerierten Varianten bei anderen Spielern? Einmal pro Woche neu, gespeichert wird nur der typische Preis.
-  const typisch=a=>{a=[...a].sort((x,y)=>x-y);return a[Math.floor((a.length-1)*.4)]};
+  const typisch=a=>{a=[...a].sort((x,y)=>x-y);return a[Math.floor((a.length-1)*.3)]};
   for(const j of new Set(Object.keys(bedarf).filter(id=>K[id].s==='base').map(id=>K[id].j))){
+    if((alt.v||0)<6)delete preise.m[j]; // typische Preise einmal neu bestimmen
     const M=preise.m[j]??={d:{}},soll=new Map([['base',null]]);
     for(const id in bedarf)if(K[id].s==='base'&&K[id].j===j)for(const k of bedarf[id]){const v=varianten(K[id]).find(v=>v.k===k);if(v&&v.run)soll.set(k,v)}
     for(const [k,v] of soll){if(stop)break;if((M[k]||v&&M['run'+v.run])&&M.d[k]&&new Date(heute)-new Date(M.d[k])<6*864e5)continue;
@@ -96,13 +102,15 @@ async function lauf(){
       if(v&&lauf.length<5&&!stop)nimm(await hole({q:j+' topps football'+wort,category:'sports',date_from:seit,limit:150}));
       if(genau.length>=5)M[k]=rund(typisch(genau));else if(lauf.length>=5)M['run'+v.run]=rund(typisch(lauf));
       const wert=M[k]||v&&M['run'+v.run];notiz(`Vergleich ${v?v.n+' /'+v.run:'Base'}: ${gelesen} Verkäufe gelesen, ${genau.length} genau passend, ${v?lauf.length+' mit gleicher Auflage, ':''}typisch ${wert?wert+' $':'unbekannt'}`);if(wert)M.d[k]=heute}}
-  const reihe=Object.keys(bedarf).sort((a,b)=>(preise.c[a]||'').localeCompare(preise.c[b]||''));
+  // Reihenfolge: auffällig teure Werte aus der alten Berechnung, dann Karten ohne Preis, dann die am längsten nicht geprüften
+  const rang=id=>{const w=[...bedarf[id]].map(k=>preise.w[id+'~'+k]).filter(Boolean);if(w.some(x=>x.r!==6&&x.u>1.3))return 0;return preise.c[id]?2:1},teuer=id=>Math.max(0,...[...bedarf[id]].map(k=>preise.w[id+'~'+k]?.u||0));
+  const reihe=Object.keys(bedarf).sort((a,b)=>rang(a)-rang(b)||(rang(a)===0?teuer(b)-teuer(a):(preise.c[a]||'').localeCompare(preise.c[b]||'')));
   for(const id of reihe){
     if(stop)break;
     const karte=K[id],neu=!preise.c[id],ins=INSERTS.find(i=>i[0]===karte.s);
     const q=karte.j+' topps '+kern(karte.p)+(karte.art==='team'||karte.art==='kombi'?' '+karte.nr:'')+(ins?' '+ins[2]:'');
     const von=new Date(Date.now()-(neu?180:30)*864e5).toISOString().slice(0,10);
-    let rows=await hole({q,category:'sports',date_from:von,limit:neu?80:35})||[];
+    let rows=await hole({q,category:'sports',date_from:von,limit:neu?40:30})||[];
     for(const r of new Set([...bedarf[id]].map(k=>varianten(karte).find(v=>v.k===k)?.run).filter(Boolean))){if(stop)break;
       rows=rows.concat(await hole({q,category:'sports',date_from:von,print_run_min:r,print_run_max:r,limit:20})||[])}
     if(stop&&!rows.length)break;
@@ -120,10 +128,10 @@ async function lauf(){
   const grund=grundliste.length?median(grundliste):null;
   for(const [id,d] of Object.entries(daten))for(const k of bedarf[id]){
     const b=bewerte(K[id],d.g,k,K[id].s==='base'?grund:null,K[id].s==='base'?preise.m[K[id].j]:null),s=id+'~'+k;let vor=preise.w[s];if(!b)continue;
-    if(vor&&/[sg]/.test(vor.a)&&vor.a!==b.a)vor=null; // andere Rechenweise, die alte Kurve wäre irreführend
+    if(vor&&(vor.r!==6||/[sg]/.test(vor.a)&&vor.a!==b.a))vor=null; // andere Rechenweise, die alte Kurve wäre irreführend
     
-    let h=vor?.h||Object.entries(d.wochen[k]||{}).filter(([w,p])=>p.length>1&&w<heute).map(([w,p])=>[w,rund(mitte(p))]).sort();
-    if(h.at(-1)?.[0]===heute)h.pop();h.push([heute,b.u]);preise.w[s]={...b,h:h.slice(-400)};
+    let h=vor?.h||Object.entries(d.wochen[k]||{}).filter(([w,p])=>p.length>1&&w<heute).map(([w,p])=>[w,rund(varianten(K[id]).find(v=>v.k===k)?.run?mitte(p):unten(p))]).sort();
+    if(h.at(-1)?.[0]===heute)h.pop();h.push([heute,b.u]);preise.w[s]={...b,r:6,h:h.slice(-400)};
   }
   if(ok)preise.stand=new Date().toISOString();
   console.log(`${Object.keys(daten).length} von ${reihe.length} Karten geprüft, ${zeilen} Verkäufe gelesen`);
