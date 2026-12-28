@@ -52,6 +52,9 @@ nav #scanKn{background:var(--flagge);color:#0d1218;padding:0 24px;font-size:18px
 .tasche .k{height:100%;width:auto;max-width:100%}
 .tasche.leer .k{opacity:.66;filter:grayscale(.85) brightness(.8)}
 .tasche em{position:absolute;z-index:1;right:6%;top:5%;font:600 clamp(11px,3.1cqw,14px)/1.2 var(--sch);background:#0b0e12e0;color:var(--licht);border-radius:2px;padding:2px 5px;box-shadow:0 0 0 1px #ffffff40}
+.tasche i{position:absolute;z-index:1;right:6%;top:calc(5% + 25px);font:600 clamp(11px,3.1cqw,14px)/1.2 var(--sch);background:#0b0e12e0;color:var(--licht);border-radius:2px;padding:2px 5px}
+.tasche.zwei .k{transform:translate(-2px,3px) scale(.965);box-shadow:4px -4px 0 #aeb4ba,4px -4px 0 1px #20252b}
+.tasche em~.anz{top:auto;bottom:4px}
 .tasche .anz{position:absolute;z-index:1;top:4px;right:4px;background:var(--licht);color:#111;font:600 13px/20px var(--sch);min-width:22px;border-radius:2px;text-align:center}
 .blaettern{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;align-items:center;gap:8px;padding:0 4px;text-align:center}
 .blaettern button{height:44px;font-size:26px;border-radius:5px;background:#0d1218b8}
@@ -124,5 +127,5 @@ svg.kurve{width:100%;height:120px;display:block}
 <dialog id="menu"></dialog><dialog id="blatt" class="blatt"></dialog>
 <dialog id="scan"><video playsinline muted autoplay></video><div id="rahmen"></div><svg id="umriss" aria-hidden="true"><polygon/></svg><div id="scanText" role="status"></div><button class="zu" id="scanZu" aria-label="Schließen">×</button><div class="scanFuss"><button class="kn" id="ausl">Auslösen</button><label class="kn">Foto wählen<input type="file" id="datei" accept="image/*" hidden></label><button class="kn" id="ohne">Ohne Scan suchen</button></div></dialog>
 <div id="toast" popover="manual" role="status"></div>
-<script src="karten.js?v=8"></script><script src="scan.js?v=8"></script><script src="app.js?v=8"></script>
+<script src="karten.js?v=9"></script><script src="scan.js?v=9"></script><script src="app.js?v=9"></script>
 </body></html>

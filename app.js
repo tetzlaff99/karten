@@ -42,26 +42,33 @@ function nachladen(w){for(const o of $$('[data-b]',w)){if($('img',o))continue;co
 const nrSort=(a,b)=>KARTEN.indexOf(a.k)-KARTEN.indexOf(b.k);
 function ordnerListe(){const e=meine(),INS=INSERTS.filter(i=>i.j===jahr),h=new Map;for(const x of e){const i=info(x);if(i.k.s==='base'&&!i.v.run&&x.var!=='base'&&x.var!=='andere')h.set(x.var,1)}
   const serien=new Set(e.map(x=>info(x).k.s));
-  return[['Sammlung',[['base','Base-Set'],...VAR.filter(v=>h.has(v.k)).map(v=>['var:'+v.k,v.n]),['limit','Limitierte Karten'],...(e.some(x=>!x.karte||x.var==='andere')?[['extra','Autogramme & Sonderkarten']]:[])]],
-  ['Deine Insert-Serien',INS.filter(i=>serien.has(i[0])).map(i=>['ins:'+i[0],i[1]])],['Weitere Insert-Serien',INS.filter(i=>!serien.has(i[0])).map(i=>['ins:'+i[0],i[1]])]]}
+  return[['Sammlung',[['base','Base-Set']]],['Deine Insert-Serien',INS.filter(i=>serien.has(i[0])).map(i=>['ins:'+i[0],i[1]])],
+  ['Besondere Karten',[['limit','Limitierte Karten'],...(e.some(x=>!x.karte||x.var==='andere')?[['extra','Autogramme & Sonderkarten']]:[])]],
+  ['Weitere Insert-Serien',INS.filter(i=>!serien.has(i[0])).map(i=>['ins:'+i[0],i[1]])],['Varianten einzeln',VAR.filter(v=>h.has(v.k)).map(v=>['var:'+v.k,v.n])]]}
+// Beim Blättern folgt auf die letzte Seite eines Ordners die erste des nächsten, in der Reihenfolge der Auswahl
+const reihe=()=>ordnerListe().slice(0,4).flatMap(g=>g[1].map(x=>x[0])).filter(o=>o!=='limit'||meine().some(x=>info(x).v.run>0));
+// Im selben Fach steckt die besondere Variante vorn und die normale Karte dahinter
+const vorn=(a,b)=>(a.var==='base')-(b.var==='base')||!!b.foto-!!a.foto;
+const kurz=v=>v.n.replace(/ \(.*| Foil$/g,'');
 function faecher(o){const e=meine(),nach={};for(const x of e)if(x.karte)(nach[x.karte]??=[]).push(x);
-  if(o==='limit'||o==='extra')return e.filter(x=>o==='limit'?info(x).v.run>0:!x.karte||x.var==='andere').sort((a,b)=>nrSort(info(a),info(b))).map(x=>({k:info(x).k,e:x,anz:x.anz}));
-  const ist=o.startsWith('ins:')?x=>!info(x).v.run&&x.var!=='andere':x=>x.var===(o==='base'?'base':o.slice(4)),s=o.startsWith('ins:')?o.slice(4):'base';
-  return saisonKarten().filter(k=>k.s===s).map(k=>{const a=nach[k.id]||[],m=a.filter(ist);return{k,e:m.find(x=>x.foto)||m[0],anz:m.reduce((n,x)=>n+x.anz,0),hin:!m.length&&a.length?a[0]:null}})}
+  if(o==='limit'||o==='extra')return e.filter(x=>o==='limit'?info(x).v.run>0:!x.karte||x.var==='andere').sort((a,b)=>nrSort(info(a),info(b))).map(x=>({k:info(x).k,e:x,da:true,anz:x.anz}));
+  const ist=o.startsWith('var:')?x=>x.var===o.slice(4):x=>!info(x).v.run&&x.var!=='andere',s=o.startsWith('ins:')?o.slice(4):'base';
+  return saisonKarten().filter(k=>k.s===s).map(k=>{const a=nach[k.id]||[],m=a.filter(ist).sort(vorn);return{k,e:m[0],mehr:m.length>1,da:o==='base'?m.some(x=>x.var==='base'):!!m.length,anz:Math.max(0,...m.map(x=>x.anz)),hin:!m.length&&a.length?a[0]:null}})}
 let F=[];const seiten=()=>Math.max(1,Math.ceil(F.length/9));
 function seiteHtml(n){const o=F.slice(n*9,n*9+9),vv=akt.startsWith('var:')?VAR.find(v=>v.k===akt.slice(4)):null;let h='';
-  for(let i=0;i<9;i++){const f=o[i];h+=!f?'<div class="tasche"></div>':`<button class="tasche${f.e?'':' leer'}" data-i="${n*9+i}" aria-label="${esc(f.k.nr+' '+f.k.p+(f.e?'':', fehlt'))}">${karteHtml(f.k,f.e?info(f.e).v:vv,f.e)}${f.anz>1?`<span class="anz">${f.anz}×</span>`:''}${f.hin?'<em>Variante</em>':f.e&&akt==='limit'?`<em>${f.e.ser||'?'}/${info(f.e).v.run}</em>`:''}</button>`}return h}
+  for(let i=0;i<9;i++){const f=o[i];h+=!f?'<div class="tasche"></div>':`<button class="tasche${f.e?'':' leer'}${f.mehr?' zwei':''}" data-i="${n*9+i}" aria-label="${esc(f.k.nr+' '+f.k.p+(f.e?'':', fehlt'))}">${karteHtml(f.k,f.e?info(f.e).v:vv,f.e)}${f.hin?'<em>Variante</em>':f.e&&akt==='limit'?`<em>${f.e.ser||'?'}/${info(f.e).v.run}</em>`:f.e&&!vv&&akt!=='extra'&&f.e.var!=='base'?`<em>${esc(kurz(info(f.e).v))}</em>`:''}${f.e&&!f.da?'<i>Base fehlt</i>':''}${f.anz>1?`<span class="anz">${f.anz}×</span>`:''}</button>`}return h}
 const st=$('.stapel');
 function blatt(n){const d=document.createElement('div');d.className='seite';d.innerHTML=seiteHtml(n);nachladen(d);return d}
-function zeigOrdner(){F=faecher(akt);seite=Math.min(seite,seiten()-1);st.replaceChildren(blatt(seite));
-  const da=F.filter(f=>f.e).length;$('#ordZahl').textContent=akt==='limit'||akt==='extra'?da+(da===1?' Karte':' Karten'):`${da}/${F.length}`;
+function zeigOrdner(){F=faecher(akt);seite=Math.min(seite,seiten()-1);st.replaceChildren(blatt(seite));ordText()}
+function ordText(){const da=F.filter(f=>f.da).length;$('#ordZahl').textContent=akt==='limit'||akt==='extra'?da+(da===1?' Karte':' Karten'):`${da}/${F.length}`;
   $('#ordWahl').innerHTML=ordnerListe().filter(g=>g[1].length).map(([g,l])=>`<optgroup label="${g}">${l.map(([k,n])=>`<option value="${k}"${k===akt?' selected':''}>${esc(n)}</option>`).join('')}</optgroup>`).join('');seitText()}
-function seitText(){$('#seitText').textContent=`Seite ${seite+1} von ${seiten()}`;const w=$('#seitWahl');w.max=seiten();w.value=seite+1;w.disabled=seiten()<2;$('#zur').disabled=!seite;$('#vorw').disabled=seite>=seiten()-1}
+function seitText(){$('#seitText').textContent=`Seite ${seite+1} von ${seiten()}`;const w=$('#seitWahl');w.max=seiten();w.value=seite+1;w.disabled=seiten()<2;$('#zur').disabled=!nachbar(-1);$('#vorw').disabled=!nachbar(1)}
+function nachbar(r){const z=seite+r;if(z>=0&&z<seiten())return{o:akt,f:F,z};const l=reihe(),i=l.indexOf(akt),o=i<0?null:l[i+r];if(!o)return null;const f=faecher(o);return{o,f,z:r>0?0:Math.max(1,Math.ceil(f.length/9))-1}}
 // Umblättern: die obere Seite dreht sich um die Ringe links
 let zug=null;const ruhig=matchMedia('(prefers-reduced-motion:reduce)');
-function beginn(r){const z=seite+r;if(z<0||z>=seiten()||zug?.lauf)return null;const neu=blatt(z);let dreh;if(r>0){st.prepend(neu);dreh=neu.nextSibling}else{st.append(neu);dreh=neu;dreh.style.transform='rotateY(-110deg)'}return{r,z,dreh,neu,p:0}}
+function beginn(r){if(zug?.lauf)return null;const zi=nachbar(r);if(!zi)return null;const z=zi.z,alt=[akt,F];[akt,F]=[zi.o,zi.f];const neu=blatt(z);[akt,F]=alt;let dreh;if(r>0){st.prepend(neu);dreh=neu.nextSibling}else{st.append(neu);dreh=neu;dreh.style.transform='rotateY(-110deg)'}return{r,z,zi,dreh,neu,p:0}}
 const stell=(b,p)=>{b.p=Math.max(0,Math.min(1,p));b.dreh.style.transform=`rotateY(${-110*(b.r>0?b.p:1-b.p)}deg)`};
-function ende(b,ja){b.lauf=true;zug=b;const fertig=()=>{if(b.weg)return;b.weg=1;if(ja){seite=b.z;for(const c of [...st.children])if(c!==b.neu)c.remove();b.neu.style.cssText='';seitText()}else b.neu.remove(),b.dreh.style&&(b.dreh.style.cssText='');zug=null};
+function ende(b,ja){b.lauf=true;zug=b;const fertig=()=>{if(b.weg)return;b.weg=1;if(ja){seite=b.z;const neuO=akt!==b.zi.o;if(neuO){akt=b.zi.o;F=b.zi.f;ordText()}for(const c of [...st.children])if(c!==b.neu)c.remove();b.neu.style.cssText='';seitText()}else b.neu.remove(),b.dreh.style&&(b.dreh.style.cssText='');zug=null};
   if(ruhig.matches)return fertig();b.dreh.style.transition='transform .32s ease-out';b.dreh.addEventListener('transitionend',fertig,{once:true});setTimeout(fertig,420);requestAnimationFrame(()=>stell(b,ja?1:0))}
 function blaettere(r){const b=beginn(r);if(b){b.dreh.offsetWidth;ende(b,true)}}
 const buch=$('.buch');let ab=null,schluck=0;
@@ -111,7 +118,7 @@ const ebay=(k,v)=>'https://www.ebay.com/sch/i.html?'+new URLSearchParams({_nkw:`
 const zaehler=(v,n)=>`<div class="zaehl"><button data-m="-1" data-v="${v}" aria-label="Eine weniger"${n?'':' disabled'}>−</button><output aria-label="Anzahl">${n}</output><button data-m="1" data-v="${v}" aria-label="Eine mehr">+</button></div>`;
 function menge(id,v,d){const x=eintraege().find(e=>e.karte===id&&e.var===v);if(!x)d>0&&aendern({id:neuId(),neu:Date.now(),karte:id,var:v,ser:0,anz:1});else if(x.anz+d<1)return weg(x,id);else aendern({...x,anz:x.anz+d});const o=bl.scrollTop;details(id);bl.scrollTop=o}
 function weg(x,id){const vor={...x};aendern({id:x.id,del:1});details(id);$('#neu').insertAdjacentHTML('afterbegin','<p>Aus der Sammlung genommen. <button class="kn" id="undo">Rückgängig</button></p>');$('#undo').onclick=()=>{aendern(vor);details(id)}}
-function details(id){const k=K[id],a=eintraege().filter(e=>e.karte===id),e=a.find(x=>x.foto)||a[0],i=e&&info(e),team=TEAMS[k.t][0];
+function details(id){const k=K[id],a=eintraege().filter(e=>e.karte===id).sort(vorn),e=a[0],i=e&&info(e),team=TEAMS[k.t][0];
   fenster(k.p,`<div class="gross${e?.quer&&e.foto?' q'+(e.quer<0?'l':'r'):''}"><button data-dreh="v" aria-label="Karte umdrehen">${karteHtml(k,i?.v,e)}</button><div><p>Nr. ${esc(k.nr)}, ${esc(k.s==='base'?'Base-Set':INSERTS.find(x=>x[0]===k.s)[1])}</p><p>${esc(team)}</p>${k.art==='rc'?'<p>Rookie-Karte</p>':''}<p>${a.length?(e.rueck?'Tippe auf die Karte, um sie umzudrehen.':''):'Diese Karte fehlt dir noch.'}</p></div></div>
   ${a.map(x=>{const j=info(x),w=wertUsd(x);return`<div class="expl"><div class="oben"><h3>${esc(bezug(x))}</h3><b>${w?(w.a==='v'?'':'ca. ')+geld(w.u):'–'}</b></div><p>${w?(ARTEN[w.a]||ARTEN.s)(w.n):x.var==='andere'?'Für eigene Varianten gibt es keinen Preis.':'Der Preis kommt mit der nächsten Aktualisierung.'}</p>${w&&x.anz>1?`<p>${x.anz} Stück zusammen ca. ${geld(w.u*x.anz)}</p>`:''}${kurve(w)}<div class="reihe">${j.v.run||x.var==='andere'?'':zaehler(x.var,x.anz)}<a class="kn" target="_blank" rel="noopener" href="${esc(ebay(k,j.v))}">Letzte Verkäufe bei eBay</a><button class="kn" data-foto="${x.id}">${x.foto?'Neu scannen':'Scannen'}</button><button class="kn" data-rueck="${x.id}">Rückseite ${x.rueck?'ersetzen':'hinzufügen'}</button>${x.foto?`<button class="kn" data-quer="${x.id}">Bild drehen</button>`:''}<button class="kn" data-edit="${x.id}">Bearbeiten</button></div></div>`}).join('')}
   ${a.some(x=>x.var==='base')?'':`<div class="expl"><div class="oben" style="align-items:center"><h3>${k.s==='base'?'Base':'Normale Version'}</h3>${zaehler('base',0)}</div></div>`}
@@ -132,7 +139,7 @@ function eigene(e){const x=e?.eigen||{},s=(l,v)=>l.map(o=>`<option${o===v?' sele
 function suche(c){fenster('Karte suchen',`<input id="suchA" type="search" placeholder="Name, Team oder Nummer" aria-label="Alle Karten durchsuchen"><div class="treffer" id="erg"></div><button class="kn" id="xNeu">Autogramm oder Trikotkarte eintragen</button>`);
   const f=()=>{const q=glatt($('#suchA').value),l=q?saisonKarten().filter(k=>k.nr.toLowerCase()===q||glatt(k.nr+' '+k.p+' '+TEAMS[k.t][0]).includes(q)).slice(0,40):[];$('#erg').innerHTML=l.map(k=>`<button data-k="${k.id}"><span><b>${esc(k.p)}</b><small>Nr. ${esc(k.nr)}, ${esc(k.s==='base'?'Base-Set':INSERTS.find(i=>i[0]===k.s)[1])}</small></span></button>`).join('')||(q?'<p>Nichts gefunden.</p>':'')};
   $('#suchA').oninput=f;$('#xNeu').onclick=()=>eigene();bl.onclick=e=>{const b=e.target.closest('[data-k]');if(b)(c||details)(b.dataset.k)};$('#suchA').focus()}
-$('#menuKn').onclick=()=>{const z=o=>{const f=faecher(o);return o==='limit'||o==='extra'?f.length:f.filter(x=>x.e).length+'/'+f.length};
+$('#menuKn').onclick=()=>{const z=o=>{const f=faecher(o);return o==='limit'||o==='extra'?f.length:f.filter(x=>x.da).length+'/'+f.length};
   mn.innerHTML=`<h2>Menü</h2><button class="p" data-m="suche">Alle Karten durchsuchen</button><button class="p" data-m="dop">Doppelte Karten</button><button class="p" data-m="einst">Einstellungen</button>${ordnerListe().filter(g=>g[1].length).map(([g,l])=>`<h3>${g}</h3>${l.map(([k,n])=>`<button class="p" data-o="${k}">${esc(n)}<span>${z(k)}</span></button>`).join('')}`).join('')}`;mn.showModal();mn.scrollTop=0};
 mn.addEventListener('click',e=>{const b=e.target.closest('.p');if(!b)return;mn.close();const d=b.dataset;if(d.o)oeffne(d.o);if(d.m==='suche')suche();if(d.m==='einst')einstellungen();if(d.m==='dop'){filter='dop';ansicht('liste');zeigListe()}});
 
@@ -193,7 +200,7 @@ async function fertigBild(c,ok){lageG=0;const nr=++bildNr;sc.close();const s=sch
   let l=[],g=0,leder='',sicher=true;try{({l,g,leder='',sicher=true}=await lesen(c))}catch{}if(nr!==bildNr||!$('#sTxt'))return;lageG=g;const da=l.filter(x=>x.s>l[0].s-1).slice(0,24).map(x=>x.c);$('#sTxt').textContent=da.length?(sicher?'Erkannt. Stimmt die Karte?':'Spieler erkannt. Wähle unten die richtige Serie.'):VORSCHAU?'Die Namenserkennung läuft erst in der fertigen App. Such die Karte hier unten.':'Den Namen konnte ich nicht lesen. Such die Karte unten.';liste(da);if(da.length){waehle(da[0].id);if(leder&&$('#fVar')){$('#fVar').value=leder;$('#fVar').onchange();$('#sTxt').textContent=leder==='football'?'Erkannt, mit braunem Lederrand. Stimmt das?':'Erkannt, mit grünem Rand. Prüf bitte Variante und Nummer.'}}}
 
 /* ---------- Abgleich mit GitHub ---------- */
-const VERSION=8; // erhöhen, wenn sich karten.js, preise.js oder preise.yml ändern
+const VERSION=9; // erhöhen, wenn sich karten.js, preise.js oder preise.yml ändern
 let V={},stat='';
 const gh=(p,o={})=>fetch(`${GH}/repos/${V.wer}/${V.repo}${p}`,{method:o.m||'GET',cache:'no-store',headers:{Authorization:'Bearer '+V.token,Accept:o.roh?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body:o.b?JSON.stringify(o.b):undefined});
 const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)},enc=s=>new TextEncoder().encode(s);
