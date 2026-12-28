@@ -193,7 +193,7 @@ async function fertigBild(c,ok){lageG=0;const nr=++bildNr;sc.close();const s=sch
   let l=[],g=0,leder='',sicher=true;try{({l,g,leder='',sicher=true}=await lesen(c))}catch{}if(nr!==bildNr||!$('#sTxt'))return;lageG=g;const da=l.filter(x=>x.s>l[0].s-1).slice(0,24).map(x=>x.c);$('#sTxt').textContent=da.length?(sicher?'Erkannt. Stimmt die Karte?':'Spieler erkannt. Wähle unten die richtige Serie.'):VORSCHAU?'Die Namenserkennung läuft erst in der fertigen App. Such die Karte hier unten.':'Den Namen konnte ich nicht lesen. Such die Karte unten.';liste(da);if(da.length){waehle(da[0].id);if(leder&&$('#fVar')){$('#fVar').value=leder;$('#fVar').onchange();$('#sTxt').textContent=leder==='football'?'Erkannt, mit braunem Lederrand. Stimmt das?':'Erkannt, mit grünem Rand. Prüf bitte Variante und Nummer.'}}}
 
 /* ---------- Abgleich mit GitHub ---------- */
-const VERSION=7; // erhöhen, wenn sich karten.js, preise.js oder preise.yml ändern
+const VERSION=8; // erhöhen, wenn sich karten.js, preise.js oder preise.yml ändern
 let V={},stat='';
 const gh=(p,o={})=>fetch(`${GH}/repos/${V.wer}/${V.repo}${p}`,{method:o.m||'GET',cache:'no-store',headers:{Authorization:'Bearer '+V.token,Accept:o.roh?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body:o.b?JSON.stringify(o.b):undefined});
 const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)},enc=s=>new TextEncoder().encode(s);
