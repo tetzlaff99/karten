@@ -90,7 +90,9 @@ const KARTEN=[],K={};
 // Faustregel für den Preisabstand zwischen den Auflagen, Base = 1
 const LEITER=[[1,500],[5,150],[10,90],[25,45],[50,26],[70,21],[76,20],[99,16],[150,11],[250,8],[399,6],[1200,3.5],[2026,3]];
 const faktorRun=r=>{if(!r)return 2;for(let i=0;i<LEITER.length;i++){const [a,x]=LEITER[i];if(r===a)return x;if(r<a){if(!i)return x;const [b,y]=LEITER[i-1];return Math.exp(Math.log(y)+(Math.log(x)-Math.log(y))*(Math.log(r)-Math.log(b))/(Math.log(a)-Math.log(b)))}}return 2.5};
-const varianten=karte=>karte&&karte.s!=='base'?IVAR:VAR;
+// Bei den 1991er-Karten ist Pink auf 1000 und Grün auf 150 nummeriert
+const IVAR91=IVAR.map(v=>v.k==='pink'?{...v,run:1000}:v.k==='igreen'?{...v,run:150}:v);
+const varianten=karte=>karte&&karte.s!=='base'?/^91T/.test(karte.s)?IVAR91:IVAR:VAR;
 const fakt=(karte,k)=>{if(/^run/.test(k))return faktorRun(+k.slice(3));const v=varianten(karte).find(v=>v.k===k);return v?(v.run?faktorRun(v.run):v.x):2.5};
 const HAEUFIG=/^(91TF|91TR|NFLS|TP|PC|BTP|25GH|TM|TD|1YC|4YC|WC|DD|CB|CK|AHC|ATT|GOTG)$/;
 // Richtwerte in Dollar für nummerierte Karten eines normalen Spielers, aus Verkäufen und Angeboten vom Herbst 2026:
