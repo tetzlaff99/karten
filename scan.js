@@ -98,7 +98,7 @@ function abstand(a,b){if(Math.abs(a.length-b.length)>2)return 9;let v=[...Array(
 function zuordnen(text){ // gelesener Text -> passende Karten, beste zuerst
   const w=glatt(text.replace(/\n/g,' ')).split(/\s+/).filter(x=>x.length>1),paare=w.slice(0,-1).map((x,i)=>x+w[i+1]),alle=[...new Set([...w,...paare])],satz=' '+w.join(' ')+' ';
   const aehn=t=>{let b=0;for(const x of alle){const d=abstand(t,x),s=1-d/Math.max(t.length,x.length);if(s>b)b=s}return b};
-  const namen=new Map;for(const c of saisonKarten())if(c.art!=='kombi'&&!namen.has(c.p)){const t=glatt(c.p).split(/\s+/).filter(x=>!/^(jr|sr|ii|iii|iv)$/.test(x)&&x.length>1);let s=0,l=0,min=1;for(const x of t){const a=aehn(x);min=Math.min(min,a);s+=a*a*x.length;l+=x.length}namen.set(c.p,l?s/l-(min<.6?.3:0):0)}
+  const namen=new Map;for(const c of saisonKarten())if((c.art!=='kombi'||c.t!=='NFL')&&!namen.has(c.p)){const t=glatt(c.p).split(/\s+/).filter(x=>!/^(jr|sr|ii|iii|iv)$/.test(x)&&x.length>1);let s=0,l=0,min=1;for(const x of t){const a=aehn(x);min=Math.min(min,a);s+=a*a*x.length;l+=x.length}namen.set(c.p,l?s/l-(min<.6?.3:0):0)}
   const ord=[...namen].filter(x=>x[1]>.5).sort((a,b)=>b[1]-a[1]).slice(0,4);
   return ord.flatMap(([p,s])=>saisonKarten().filter(c=>c.p===p).map(c=>{const i=c.s!=='base'&&INSERTS.find(x=>x[0]===c.s);return{c,s:s+(i?(i[2].split(' ').every(z=>satz.includes(z))?.05:-.2):0)}})).sort((a,b)=>b.s-a.s)}
 const gedreht=(c,g)=>{const q=leinwand(c.height,c.width),x=q.getContext('2d');x.translate(q.width/2,q.height/2);x.rotate(g*Math.PI/2);x.drawImage(c,-c.width/2,-c.height/2);return q};

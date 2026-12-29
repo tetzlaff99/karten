@@ -12,6 +12,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
       - run: node preise.js
         env:
           CARD_API_KEY: ${{ secrets.CARD_API_KEY }}
@@ -21,5 +23,5 @@ jobs:
           git add preise.json
           git diff --cached --quiet && exit 0
           git commit -m "Preise aktualisiert"
-          for i in 1 2 3; do git pull --rebase && git push && exit 0; sleep 5; done
+          for i in 1 2 3; do git pull --rebase -X theirs && git push && exit 0; sleep 5; done
           exit 1

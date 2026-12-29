@@ -10,7 +10,7 @@
 @font-face{font-family:Saira;font-weight:700;src:url(saira-condensed-latin-700-normal.woff2);font-display:swap}
 :root{color-scheme:dark;--nacht:#080c12;--tafel:#141a22;--feld:#0d1218;--licht:#f1f0ec;--leise:#9aa5b1;--flagge:#f1f0ec;--linie:#28313c;--oben:env(safe-area-inset-top,0px);--unten:env(safe-area-inset-bottom,0px);--sys:-apple-system,system-ui,"Segoe UI",sans-serif;--sch:Saira,"Avenir Next Condensed","Arial Narrow",sans-serif}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-@media(display-mode:standalone){html,body{height:100vh!important}}
+@media(display-mode:standalone){html,body{height:100vh!important}#app{padding-top:calc(var(--oben) + 12px)!important}}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
 body{background:var(--nacht);color:var(--licht);font:16px/1.45 var(--sys);-webkit-text-size-adjust:100%}
 h1,h2,h3{font-family:var(--sch);font-weight:700;line-height:1.1;margin:0}
@@ -25,13 +25,22 @@ input,select{min-height:46px;width:100%;font-size:16px;background:#0d1218;border
 
 #stadion{position:fixed;inset:0;z-index:-1;background:#080c12 url(stadion.jpg) 50% 0/cover}
 #app{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:var(--oben) env(safe-area-inset-right,0px) 0 env(safe-area-inset-left,0px)}
-header{display:flex;align-items:center;gap:6px;padding:4px 14px 4px 6px;margin-bottom:6px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:4px 14px 4px 6px;margin-bottom:6px}
+#suchBox{flex:1 0 100%;position:relative;padding-left:8px}#suchFest{background:#0d1218d9;border-color:#4a5663;min-height:44px}#suchBox{display:flex;gap:8px}#mikKn{flex:none;width:48px;min-height:44px;border-radius:5px;background:var(--linie);display:grid;place-items:center}#suchFest{padding-right:46px;flex:1}
+input[type=search]{-webkit-appearance:none;appearance:none}input[type=search]::-webkit-search-cancel-button{display:none}#suchWeg{position:absolute;right:58px;top:0;width:44px;height:44px;font-size:24px;line-height:1;color:var(--leise)}
+.leise{color:var(--leise);font-size:15px;margin:8px 0}textarea{width:100%;font:inherit;font-size:16px;color:inherit;background:#0d1218;border:1px solid var(--linie);border-radius:5px;padding:10px 12px;resize:vertical}
+.ans{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #ffffff1c}.ans b{display:block;font:600 19px/1.2 var(--sch)}.ans small{font-size:14px;color:var(--leise)}.ans.unsicher b{color:#f0c674}.ans.nichts b{color:#d99a92}.ans label{display:grid;gap:4px;margin-top:6px;font-size:14px;color:var(--leise)}
+.aFuss{position:sticky;bottom:calc(-22px - var(--unten));background:var(--tafel);display:flex;gap:8px;padding:12px 0 calc(12px + var(--unten))}.aFuss .haupt{flex:1}
+#fund{position:absolute;inset:0;z-index:4;overflow-y:auto;background:#0b1016;padding:4px 14px 20px}#fund p,#fundK p{color:var(--leise);text-align:center;padding:14px 0}
+.fund{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:8px;align-items:center;border-bottom:1px solid #ffffff1c}.fund>button:first-child{display:grid;grid-template-columns:46px minmax(0,1fr);gap:12px;align-items:center;text-align:left;padding:8px 0}
+.fund .k{width:46px}.fund .k .nm,.fund .k .rc,.fund .k .tm{display:none}.fund .k .nr{font-size:14px}.fund .k .nr.lang{font-size:11px}.fund.fehlt .k{opacity:.6;filter:grayscale(.85)}
+.fund b{display:block;font:600 18px/1.2 var(--sch)}.fund small{display:block;font-size:14px;color:var(--leise)}.fund .hab{color:#8fc9a3}.fund.fehlt .hab{color:var(--leise)}.fund .plus{width:46px;height:46px;border-radius:5px;background:var(--linie);font-size:25px;line-height:1}
 header h1{flex:1}header select{width:auto;max-width:100%;border:0;background-color:#0000;padding:0 4px;font:600 22px/1.1 var(--sch)}header option{background:#0d1218;font-size:16px}
 .ruecken{position:absolute;left:0;width:5.4%;top:29%;font:600 clamp(10px,3cqw,14px)/1 var(--sch);color:#c9ccd0;writing-mode:vertical-rl;display:grid;place-items:center}
 .zaehl{display:flex;align-items:center;gap:4px}.zaehl button{width:46px;height:46px;border-radius:5px;background:var(--linie);font-size:25px;line-height:1}.zaehl output{min-width:34px;text-align:center;font:700 23px/1 var(--sch)}
 #menuKn{width:46px;height:46px;display:grid;place-content:center;gap:5px}#menuKn i{display:block;width:21px;height:2px;background:var(--licht)}
 #stand{font-size:13px;line-height:1.25;text-align:right;color:var(--leise)}
-main{display:grid;min-height:0}
+main{display:grid;min-height:0;position:relative}
 nav{background:linear-gradient(#080c1200,#080c12cc 40%);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:6px 14px calc(8px + var(--unten));gap:12px}
 nav button{min-height:46px;font-family:var(--sch);font-weight:600;font-size:18px;border-radius:5px;color:var(--leise)}
 nav button[aria-pressed=true]{color:var(--licht);box-shadow:inset 0 -3px var(--flagge);border-radius:0}
@@ -78,8 +87,8 @@ nav #scanKn{background:var(--flagge);color:#0d1218;padding:0 24px;font-size:18px
 #liste{overflow-y:auto;-webkit-overflow-scrolling:touch;background:#0b1016e6;padding:0 14px 20px}
 .summe{padding:14px 0 10px;display:flex;justify-content:space-between;align-items:end;gap:12px;flex-wrap:wrap}
 .summe strong{font:600 38px/1.05 var(--sch);display:block}.summe span{font-size:14px;color:var(--leise)}
-.werkz{position:sticky;top:0;z-index:2;background:#0d1218;padding:8px 0;display:grid;gap:8px;grid-template-columns:minmax(0,1fr) 122px}
-.chips{grid-column:1/-1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.chips button{flex:none;min-height:40px;padding:0 14px;border-radius:4px;background:var(--linie);font-size:15px}.chips button[aria-pressed=true]{background:var(--licht);color:#111}
+.werkz{position:sticky;top:0;z-index:2;background:#0d1218;padding:8px 0;display:grid;gap:8px;grid-template-columns:minmax(0,1fr) 122px;align-items:center}.werkz select{grid-column:1/-1;grid-row:2}
+.chips{grid-column:1/-1;grid-row:1;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.chips button{flex:none;min-height:40px;padding:0 14px;border-radius:4px;background:var(--linie);font-size:15px}.chips button[aria-pressed=true]{background:var(--licht);color:#111}
 .zeile{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;text-align:left;padding:8px 0;border-bottom:1px solid #ffffff1c}
 .zeile .k{width:46px}.zeile .k .nm,.zeile .k .rc{display:none}.zeile .k .nr{font-size:14px}.zeile .k .nr.lang{font-size:11px}.zeile .k .tm{display:none}
 .zeile b{display:block;font:600 18px/1.2 var(--sch)}.zeile small{font-size:14px;color:var(--leise);display:block}.zeile .w{text-align:right;font-weight:600;white-space:nowrap}
@@ -88,7 +97,7 @@ nav #scanKn{background:var(--flagge);color:#0d1218;padding:0 24px;font-size:18px
 
 @media(max-width:739px){body[data-a=ordner] #liste,body[data-a=liste] #ordner{display:none}}
 @media(min-width:740px){main{grid-template-columns:minmax(290px,38%) minmax(0,1fr)}#liste{border-radius:0 12px 0 0}nav{grid-template-columns:1fr}nav #ordKn,nav #lisKn{display:none}nav #scanKn{justify-self:center;padding:0 40px}}
-@media(max-height:480px){header{padding-block:0;margin:0}nav{position:fixed;right:10px;bottom:4px;padding:0;z-index:3}#app{grid-template-rows:auto minmax(0,1fr)}#ordner{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 118px;padding-bottom:6px}.platz{grid-row:1/3}.blaettern{grid-template-columns:1fr 1fr}.blaettern label{grid-column:1/-1;grid-row:1}.wahl{flex-direction:column;align-items:stretch;padding-top:4px}.blaettern{padding-bottom:50px}.k .nm,.k .nm b{font-size:10.5px}.k .nr{font-size:11px}#ordner{gap:4px 6px}.wahl select{font-size:16px;flex:none}}
+@media(max-height:480px){header{padding-block:0;margin:0;flex-wrap:nowrap}#suchBox{flex:1 1 200px}nav{position:fixed;right:10px;bottom:4px;padding:0;z-index:3}#app{grid-template-rows:auto minmax(0,1fr)}#ordner{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 118px;padding-bottom:6px}.platz{grid-row:1/3}.blaettern{grid-template-columns:1fr 1fr}.blaettern label{grid-column:1/-1;grid-row:1}.wahl{flex-direction:column;align-items:stretch;padding-top:4px}.blaettern{padding-bottom:50px}.k .nm,.k .nm b{font-size:10.5px}.k .nr{font-size:11px}#ordner{gap:4px 6px}.wahl select{font-size:16px;flex:none}}
 
 summary{min-height:44px;line-height:44px;cursor:pointer;color:var(--leise)}
 /* Fenster */
@@ -96,7 +105,7 @@ dialog{border:0;padding:0;color:inherit;background:var(--tafel);max-width:none;m
 dialog::backdrop{background:#000a}
 .blatt{width:min(620px,100vw);margin:auto auto 0;border-radius:10px 10px 0 0;max-height:calc(100dvh - var(--oben) - 14px);overflow-y:auto;padding:0 18px calc(22px + var(--unten))}
 @media(min-width:740px){.blatt{margin:auto;border-radius:14px}}
-.kopf{position:sticky;top:0;z-index:3;background:var(--tafel);display:flex;align-items:center;gap:10px;padding:14px 0 10px}.kopf h2{flex:1;font-size:25px}
+.kopf{position:sticky;top:0;z-index:3;background:var(--tafel);display:flex;align-items:center;gap:10px;padding:14px 0 10px}.kopf h2{flex:1;font-size:25px}.mitSuche .kopf{flex-wrap:wrap}.kopf #suchK{flex:1 0 100%;min-height:44px}.blatt.sucht>:not(.kopf):not(#fundK){display:none}.blatt.mitSuche{min-height:min(88dvh,760px)}
 .zu{width:44px;height:44px;border-radius:50%;background:var(--linie);font-size:22px;line-height:1;flex:none}
 #menu{margin:0;height:100dvh;width:min(320px,86vw);padding:calc(var(--oben) + 12px) 0 calc(16px + var(--unten));overflow-y:auto}
 #menu h2{padding:0 18px 10px;font-size:26px}#menu h3{font-size:16px;color:var(--leise);padding:16px 18px 4px;font-weight:600}
@@ -120,12 +129,12 @@ svg.kurve{width:100%;height:120px;display:block}
 #vor{font-size:13px;text-align:center;background:#0009;color:var(--leise);padding:4px 10px}
 </style></head><body data-a="ordner">
 <div id="stadion"></div>
-<div id="app"><header><button id="menuKn" aria-label="Menü öffnen"><i></i><i></i><i></i></button><h1><select id="jahrWahl" aria-label="Saison wählen"></select></h1><div id="stand"></div></header>
-<main><section id="liste" aria-label="Meine Karten"></section>
+<div id="app"><header><button id="menuKn" aria-label="Menü öffnen"><i></i><i></i><i></i></button><h1><select id="jahrWahl" aria-label="Saison wählen"></select></h1><div id="stand"></div><div id="suchBox"><input id="suchFest" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Spieler, Team oder Nummer" aria-label="Alle Karten durchsuchen"><button id="mikKn" aria-label="Karten ansagen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button id="suchWeg" aria-label="Suche leeren" hidden>×</button></div></header>
+<main><section id="fund" aria-label="Suchergebnisse" hidden></section><section id="liste" aria-label="Meine Karten"></section>
 <section id="ordner" aria-label="Sammelordner"><div class="wahl"><select id="ordWahl" aria-label="Ordner wählen"></select><b id="ordZahl"></b></div><div class="platz"><div class="buch" tabindex="0" aria-label="Ordnerseite, zum Blättern wischen"><div class="stapel"></div><span class="ruecken"></span></div></div><div class="blaettern"><button id="zur" aria-label="Seite zurück">‹</button><label><span id="seitText"></span><input type="range" id="seitWahl" min="1" aria-label="Seite"></label><button id="vorw" aria-label="Seite vor">›</button></div></section></main>
 <nav><button id="ordKn" aria-pressed="true">Ordner</button><button id="scanKn">Karte scannen</button><button id="lisKn" aria-pressed="false">Liste</button></nav></div>
 <dialog id="menu"></dialog><dialog id="blatt" class="blatt"></dialog>
 <dialog id="scan"><video playsinline muted autoplay></video><div id="rahmen"></div><svg id="umriss" aria-hidden="true"><polygon/></svg><div id="scanText" role="status"></div><button class="zu" id="scanZu" aria-label="Schließen">×</button><div class="scanFuss"><button class="kn" id="ausl">Auslösen</button><label class="kn">Foto wählen<input type="file" id="datei" accept="image/*" hidden></label><button class="kn" id="ohne">Ohne Scan suchen</button></div></dialog>
 <div id="toast" popover="manual" role="status"></div>
-<script src="karten.js?v=9"></script><script src="scan.js?v=9"></script><script src="app.js?v=9"></script>
+<script src="karten.js?v=14"></script><script src="scan.js?v=14"></script><script src="app.js?v=14"></script>
 </body></html>

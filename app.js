@@ -11,14 +11,16 @@ const leg=async(k,v)=>{const d=await db;if(!d){ram[k]=v;return}return new Promis
 
 /* ---------- Zustand ---------- */
 let S={v:1,e:{'s-mcmillan':{id:'s-mcmillan',karte:'base-187',var:'independence',ser:5,anz:1,u:1},'s-jaguars':{id:'s-jaguars',karte:'base-274',var:'greenfootball',ser:42,anz:1,u:1}}};
-let P={stand:null,kurs:null,w:{}},E={waehrung:'eur',sort:'nr'},akt='base',seite=0,filter='alle',such='';
+let P={stand:null,kurs:null,w:{}},E={waehrung:'eur',sort:'nr'},akt='base',seite=0,filter='alle';
 let jahr=SAISONS.at(-1);
 const saisonKarten=()=>KARTEN.filter(k=>k.j===jahr);
 const eintraege=()=>Object.values(S.e).filter(x=>!x.del),jahrVon=e=>e.karte?K[e.karte]?.j:e.j||2026,meine=()=>eintraege().filter(e=>jahrVon(e)===jahr);
 function info(e){ // alles Anzeigbare zu einem Eintrag
   const k=e.karte?K[e.karte]:null,x=e.eigen||{},v=k&&varianten(k).find(v=>v.k===e.var);
   return{k:k||{id:null,s:'extra',nr:x.nr||'',p:x.p||'Eigene Karte',t:x.t||'NFL',art:''},v:v||{k:e.var,n:x.vn||'Andere Variante',run:+x.run||0,f:'#9fb6c8'},serie:k?(k.s==='base'?'Base':INSERTS.find(i=>i[0]===k.s)[1]):x.serie||'Eigene'}}
-const wertUsd=e=>e.karte&&e.var!=='andere'?P.w[e.karte+'~'+e.var]:null;
+// Ausgewertete Preise kommen aus der Nachtabfrage. Neue Karten bekommen sofort einen vorläufigen Wert.
+const vorlaeufig=(k,v)=>{if(!k||!v)return null;const u=v.run?anker(v.run,k):paket(k,v.k)*(P.m?.[k.j]?.satz||1);return u?{u,n:0,a:v.run?'m':'g'}:null};
+const wertUsd=e=>{if(!e.karte||e.var==='andere')return null;const w=P.w[e.karte+'~'+e.var],k=K[e.karte];return w&&w.r===12?w:vorlaeufig(k,k&&varianten(k).find(v=>v.k===e.var))||w||null};
 const geld=u=>{const eur=E.waehrung==='eur'&&P.kurs,x=eur?u*P.kurs:u;return new Intl.NumberFormat('de-DE',{style:'currency',currency:eur?'EUR':'USD',maximumFractionDigits:x>=100?0:2,minimumFractionDigits:x>=100?0:2}).format(x)};
 const bezug=e=>{const i=info(e);return(i.v.k==='base'?'':i.v.n.replace(/ \/2026$/,''))+(i.v.run?` ${e.ser||'?'}/${i.v.run}`:'')||i.serie};
 const text=e=>{const i=info(e);return[i.serie,i.v.k==='base'?'':i.v.n.replace(/ \/2026$/,'')].filter(Boolean).join(', ')+(i.v.run?` ${e.ser||'?'}/${i.v.run}`:'')};
@@ -87,23 +89,23 @@ $('#ordKn').onclick=()=>ansicht('ordner');$('#lisKn').onclick=()=>ansicht('liste
 
 /* ---------- Liste ---------- */
 function trend(w){const h=w?.h;if(!h||h.length<2)return'';const [d,u]=h.at(-1),vor=[...h].reverse().find(x=>new Date(d)-new Date(x[0])>=6*864e5)||h[0],q=(u/vor[1]-1)*100;return Math.abs(q)<3?'':`<small class="${q>0?'auf':'ab'}">${q>0?'▲':'▼'} ${Math.abs(q).toFixed(0)} %</small>`}
-$('#liste').innerHTML=`<div class="summe"></div><div class="werkz"><input id="suchL" type="search" placeholder="In der Sammlung suchen" aria-label="In der Sammlung suchen"><select id="sortL" aria-label="Sortieren"><option value="nr">Nummer</option><option value="name">Name</option><option value="wert">Wert</option><option value="neu">Neueste</option></select><div class="chips"></div></div><div id="zeilen"></div>`;
+$('#liste').innerHTML=`<div class="summe"></div><div class="werkz"><select id="sortL" aria-label="Sortieren"><option value="nr">Sortiert nach Nummer</option><option value="name">Sortiert nach Name</option><option value="wert">Sortiert nach Wert</option><option value="neu">Neueste zuerst</option></select><div class="chips"></div></div><div id="zeilen"></div>`;
 function zeigListe(){const e=meine(),alle=eintraege(),n=e.reduce((s,x)=>s+x.anz,0),mit=e.filter(wertUsd),sum=mit.reduce((s,x)=>s+wertUsd(x).u*x.anz,0),ohne=e.length-mit.length;
   $('.summe').innerHTML=`<div><span>Geschätzter Wert</span><strong>${mit.length?'ca. '+geld(sum):'–'}</strong></div><span>${n} ${n===1?'Karte':'Karten'}${ohne?`<br>${ohne} noch ohne Preis`:''}${alle.length>e.length?`<br>Alle Saisons: ca. ${geld(alle.filter(wertUsd).reduce((s,x)=>s+wertUsd(x).u*x.anz,0))}`:''}</span>`;
   $('.chips').innerHTML=[['alle','Alle'],['rc','Rookies'],['limit','Limitiert'],['dop','Doppelte']].map(([k,t])=>`<button data-f="${k}" aria-pressed="${filter===k}">${t}</button>`).join('');
-  const q=glatt(such);let l=e.map(x=>({x,i:info(x),w:wertUsd(x)})).filter(({x,i})=>(filter==='alle'||(filter==='rc'?i.k.art==='rc':filter==='limit'?i.v.run:x.anz>1))&&(!q||glatt([i.k.nr,i.k.p,TEAMS[i.k.t]?.[0],text(x)].join(' ')).includes(q)));
+  let l=e.map(x=>({x,i:info(x),w:wertUsd(x)})).filter(({x,i})=>(filter==='alle'||(filter==='rc'?i.k.art==='rc':filter==='limit'?i.v.run:x.anz>1)));
   l.sort({nr:(a,b)=>nrSort(a.i,b.i),name:(a,b)=>a.i.k.p.split(' ').slice(1).join().localeCompare(b.i.k.p.split(' ').slice(1).join()),wert:(a,b)=>(b.w?.u||0)-(a.w?.u||0),neu:(a,b)=>(b.x.neu||0)-(a.x.neu||0)}[E.sort]);
   $('#zeilen').innerHTML=l.map(({x,i,w})=>`<button class="zeile" data-e="${esc(x.id)}">${karteHtml(i.k,i.v,x)}<span><b>${esc(i.k.p)}</b><small>Nr. ${esc(i.k.nr)}, ${esc(text(x))}${x.anz>1?`, ${x.anz}×`:''}</small></span><span class="w">${w?(w.a==='v'?'':'ca. ')+geld(w.u):'–'}${trend(w)}</span></button>`).join('')||`<p class="leerhinweis">${e.length?'Keine Karte passt zu dieser Auswahl.':'Noch keine Karten. Tippe auf „Karte scannen“.'}</p>`;nachladen($('#zeilen'))}
 $('#liste').addEventListener('click',e=>{const f=e.target.closest('[data-f]'),z=e.target.closest('[data-e]');if(f){filter=f.dataset.f;zeigListe()}if(z){const x=S.e[z.dataset.e];x.karte?details(x.karte):eigene(x)}});
-$('#suchL').oninput=e=>{such=e.target.value;zeigListe()};$('#sortL').onchange=e=>{E.sort=e.target.value;leg('einst',E);zeigListe()};
+$('#sortL').onchange=e=>{E.sort=e.target.value;leg('einst',E);zeigListe()};
 function zeigStand(){const d=P.stand&&new Date(P.stand);$('#stand').innerHTML=d?`Preise: Stand<br>${d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'2-digit'})}, ${d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})} Uhr`:'Noch keine<br>Preise'}
 function zeigJahr(){const m=SAISONS.at(-1);$('#jahrWahl').innerHTML=[...SAISONS].reverse().map(j=>`<option value="${j}"${j===jahr?' selected':''}>Saison ${j}</option>`).join('')+`<option disabled>Saison ${m+1} (folgt)</option>`;$('.ruecken').textContent=jahr}
 $('#jahrWahl').onchange=e=>{jahr=+e.target.value;akt='base';seite=0;filter='alle';leg('jahr',jahr);zeig()};
-function zeig(){zeigJahr();zeigStand();zeigListe();if(!zug)zeigOrdner()}
+function zeig(){zeigJahr();zeigStand();zeigListe();if(!zug)zeigOrdner();if(!$('#fund').hidden)zeigFund()}
 
 /* ---------- Fenster ---------- */
 const bl=$('#blatt'),mn=$('#menu');
-function fenster(titel,html){bl.innerHTML=`<div class="kopf"><h2>${esc(titel)}</h2><button class="zu" data-zu aria-label="Schließen">×</button></div>${html}`;if(!bl.open)bl.showModal();bl.scrollTop=0;nachladen(bl)}
+function fenster(titel,html){bl.innerHTML=`<div class="kopf"><h2>${esc(titel)}</h2><button class="zu" data-zu aria-label="Schließen">×</button></div>${html}`;bl.classList.remove('mitSuche','sucht');if(!bl.open)bl.showModal();bl.scrollTop=0;nachladen(bl)}
 for(const d of[bl,mn])d.addEventListener('click',e=>{if(e.target===d||e.target.closest('[data-zu]'))d.close()});
 const varWahl=(k,s)=>{const v=varianten(k),o=l=>l.map(x=>`<option value="${x.k}"${x.k===s?' selected':''}>${esc(x.n)}${x.run&&x.run!==2026?' /'+x.run:''}</option>`).join('');return`<optgroup label="Nicht nummeriert">${o(v.filter(x=>!x.run))}</optgroup><optgroup label="Nummeriert">${o(v.filter(x=>x.run))}</optgroup><option value="andere"${s==='andere'?' selected':''}>Andere Variante …</option>`};
 const formular=(k,e)=>`<div class="felder" data-form><label class="breit">Variante<select id="fVar">${varWahl(k,e?.var||'base')}</select></label><label class="breit" id="lVn">Name der Variante<input id="fVn" value="${esc(e?.eigen?.vn||'')}"></label><label id="lSer">Deine Nummer<input id="fSer" inputmode="numeric" placeholder="z. B. 5" value="${esc(e?.ser||'')}"></label><label id="lRun">Auflage<input id="fRun" inputmode="numeric" placeholder="z. B. 99" value="${esc(e?.eigen?.run||'')}"></label><label>Anzahl<input id="fAnz" inputmode="numeric" value="${e?.anz||1}"></label></div>`;
@@ -111,7 +113,7 @@ function formBind(k){const f=()=>{const a=$('#fVar').value==='andere',v=variante
 function formLies(k,e){const zahl=i=>Math.max(0,parseInt($(i).value)||0),a=$('#fVar').value,v=varianten(k).find(v=>v.k===a),ser=(a==='andere'||v?.run)?zahl('#fSer'):0,run=a==='andere'?zahl('#fRun'):v.run;if(run&&ser>run){toast(`Die Nummer kann nicht größer als ${run} sein.`);return null}
   return Object.assign(e,{karte:k.id,var:a,ser,anz:Math.max(1,zahl('#fAnz')),eigen:a==='andere'?{vn:$('#fVn').value.trim()||'Andere Variante',run}:undefined})}
 const neuId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const ARTEN={m:()=>'Schätzung danach, was andere Karten dieser Variante gekostet haben',v:n=>`Üblicher Preis aus ${n} Verkäufen`,w:n=>`Schätzung, erst ${n===1?'ein Verkauf':n+' Verkäufe'} gefunden`,s:()=>'Schätzung aus anderen Varianten dieser Karte',g:()=>'Grobe Schätzung, zu dieser Karte gibt es keine Verkäufe'};
+const ARTEN={m:()=>'Schätzung nach Verkäufen anderer Karten mit ähnlicher Auflage',v:n=>`Berechnet aus ${n} Verkäufen`,w:n=>`Schätzung aus ${n===1?'einem Verkauf':n+' Verkäufen'} und dem Wert in einem Kartenpaket`,s:()=>'Schätzung aus anderen Varianten dieser Karte',k:()=>'Wert wie in einem Kartenpaket, einzeln wird sie kaum verkauft',g:()=>'Vorläufig: Wert wie in einem Kartenpaket. Einzelverkäufe werden noch geprüft'};
 function kurve(w){const h=w?.h;if(!h||h.length<2)return h?'<p>Die Kurve erscheint, sobald mehrere Tage gesammelt sind.</p>':'';const W=560,H=120,t=h.map(x=>+new Date(x[0])),u=h.map(x=>x[1]),a=Math.min(...u),b=Math.max(...u),s=b-a||b||1,X=i=>4+(t[i]-t[0])/(t.at(-1)-t[0]||1)*(W-8),Y=v=>92-(v-a)/s*68,d=x=>new Date(x).toLocaleDateString('de-DE',{day:'numeric',month:'short'});
   return`<svg class="kurve" viewBox="0 0 ${W} ${H}" role="img" aria-label="Preisverlauf von ${geld(u[0])} bis ${geld(u.at(-1))}"><polyline points="${u.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}" fill="none" stroke="#f1f0ec" stroke-width="3" stroke-linejoin="round"/><circle cx="${X(u.length-1)}" cy="${Y(u.at(-1))}" r="5" fill="#f1f0ec"/><g fill="#b3c6d6" font-size="17"><text x="4" y="14">Hoch ${geld(b)}, tief ${geld(a)}</text><text x="4" y="116">${d(t[0])}</text><text x="${W-4}" y="116" text-anchor="end">${d(t.at(-1))}</text></g></svg>`}
 const ebay=(k,v)=>'https://www.ebay.com/sch/i.html?'+new URLSearchParams({_nkw:`${k.j} topps ${k.p}${k.s==='base'?'':' '+(INSERTS.find(i=>i[0]===k.s)?.[2]||'')}${v&&v.k!=='base'?' '+v.n.replace(/ \(.*| \/.*/g,''):''}${v?.run?' /'+v.run:''}`,LH_Sold:1,LH_Complete:1,_sop:13});
@@ -119,10 +121,10 @@ const zaehler=(v,n)=>`<div class="zaehl"><button data-m="-1" data-v="${v}" aria-
 function menge(id,v,d){const x=eintraege().find(e=>e.karte===id&&e.var===v);if(!x)d>0&&aendern({id:neuId(),neu:Date.now(),karte:id,var:v,ser:0,anz:1});else if(x.anz+d<1)return weg(x,id);else aendern({...x,anz:x.anz+d});const o=bl.scrollTop;details(id);bl.scrollTop=o}
 function weg(x,id){const vor={...x};aendern({id:x.id,del:1});details(id);$('#neu').insertAdjacentHTML('afterbegin','<p>Aus der Sammlung genommen. <button class="kn" id="undo">Rückgängig</button></p>');$('#undo').onclick=()=>{aendern(vor);details(id)}}
 function details(id){const k=K[id],a=eintraege().filter(e=>e.karte===id).sort(vorn),e=a[0],i=e&&info(e),team=TEAMS[k.t][0];
-  fenster(k.p,`<div class="gross${e?.quer&&e.foto?' q'+(e.quer<0?'l':'r'):''}"><button data-dreh="v" aria-label="Karte umdrehen">${karteHtml(k,i?.v,e)}</button><div><p>Nr. ${esc(k.nr)}, ${esc(k.s==='base'?'Base-Set':INSERTS.find(x=>x[0]===k.s)[1])}</p><p>${esc(team)}</p>${k.art==='rc'?'<p>Rookie-Karte</p>':''}<p>${a.length?(e.rueck?'Tippe auf die Karte, um sie umzudrehen.':''):'Diese Karte fehlt dir noch.'}</p></div></div>
+  fenster(k.p,`<div class="gross${e?.quer&&e.foto?' q'+(e.quer<0?'l':'r'):''}"><button data-dreh="v" aria-label="Karte umdrehen">${karteHtml(k,i?.v,e)}</button><div><p>Nr. ${esc(k.nr)}, ${esc(k.s==='base'?'Base-Set':INSERTS.find(x=>x[0]===k.s)[1])}</p><p>${esc(team)}</p>${k.art==='rc'?'<p>Rookie-Karte</p>':''}${k.wer?`<p>Kombikarte: ${esc(k.wer)}</p>`:''}<p>${a.length?(e.rueck?'Tippe auf die Karte, um sie umzudrehen.':''):'Diese Karte fehlt dir noch.'}</p></div></div>
   ${a.map(x=>{const j=info(x),w=wertUsd(x);return`<div class="expl"><div class="oben"><h3>${esc(bezug(x))}</h3><b>${w?(w.a==='v'?'':'ca. ')+geld(w.u):'–'}</b></div><p>${w?(ARTEN[w.a]||ARTEN.s)(w.n):x.var==='andere'?'Für eigene Varianten gibt es keinen Preis.':'Der Preis kommt mit der nächsten Aktualisierung.'}</p>${w&&x.anz>1?`<p>${x.anz} Stück zusammen ca. ${geld(w.u*x.anz)}</p>`:''}${kurve(w)}<div class="reihe">${j.v.run||x.var==='andere'?'':zaehler(x.var,x.anz)}<a class="kn" target="_blank" rel="noopener" href="${esc(ebay(k,j.v))}">Letzte Verkäufe bei eBay</a><button class="kn" data-foto="${x.id}">${x.foto?'Neu scannen':'Scannen'}</button><button class="kn" data-rueck="${x.id}">Rückseite ${x.rueck?'ersetzen':'hinzufügen'}</button>${x.foto?`<button class="kn" data-quer="${x.id}">Bild drehen</button>`:''}<button class="kn" data-edit="${x.id}">Bearbeiten</button></div></div>`}).join('')}
   ${a.some(x=>x.var==='base')?'':`<div class="expl"><div class="oben" style="align-items:center"><h3>${k.s==='base'?'Base':'Normale Version'}</h3>${zaehler('base',0)}</div></div>`}
-  <div class="abschnitt" id="neu"><button class="kn haupt" data-plus>Variante eintragen</button></div>`);
+  <div class="abschnitt" id="neu"><button class="kn haupt" data-plus>Variante eintragen</button></div>`);suchKopf();
   bl.onclick=async z=>{const t=z.target.closest('button');if(!t)return;const d=t.dataset;
     if(d.m)menge(id,d.v,+d.m);else if(d.dreh&&e?.rueck){d.dreh=d.dreh==='v'?'r':'v';t.innerHTML=karteHtml(k,i.v,e,d.dreh);nachladen(t)}
     else if(d.quer){const x=S.e[d.quer];aendern({...x,quer:x.quer===-1?1:x.quer===1?0:-1});details(id)}else if(d.foto)scanne('v',S.e[d.foto]);else if(d.rueck)scanne('r',S.e[d.rueck]);
@@ -136,12 +138,79 @@ function eigene(e){const x=e?.eigen||{},s=(l,v)=>l.map(o=>`<option${o===v?' sele
   $('#xP').onchange=()=>{const k=KARTEN.find(k=>k.p===$('#xP').value);if(k)$('#xT').value=k.t};
   $('#xOk').onclick=()=>{const p=$('#xP').value.trim();if(!p)return toast('Bitte trag noch den Spieler ein.');const y={...(e||{id:neuId(),neu:Date.now(),anz:1,j:jahr}),karte:null,var:'andere',ser:parseInt($('#xSer').value)||0,eigen:{p,serie:$('#xS').value,t:$('#xT').value,nr:$('#xN').value.trim(),vn:$('#xV').value.trim()||$('#xS').value,run:parseInt($('#xRun').value)||0}};aendern(y);bl.close();toast('Gespeichert')};
   if(e){$('#xFoto').onclick=()=>scanne('v',e);$('#xDel').onclick=()=>{aendern({id:e.id,del:1});bl.close();toast('Gelöscht')}}}
-function suche(c){fenster('Karte suchen',`<input id="suchA" type="search" placeholder="Name, Team oder Nummer" aria-label="Alle Karten durchsuchen"><div class="treffer" id="erg"></div><button class="kn" id="xNeu">Autogramm oder Trikotkarte eintragen</button>`);
-  const f=()=>{const q=glatt($('#suchA').value),l=q?saisonKarten().filter(k=>k.nr.toLowerCase()===q||glatt(k.nr+' '+k.p+' '+TEAMS[k.t][0]).includes(q)).slice(0,40):[];$('#erg').innerHTML=l.map(k=>`<button data-k="${k.id}"><span><b>${esc(k.p)}</b><small>Nr. ${esc(k.nr)}, ${esc(k.s==='base'?'Base-Set':INSERTS.find(i=>i[0]===k.s)[1])}</small></span></button>`).join('')||(q?'<p>Nichts gefunden.</p>':'')};
-  $('#suchA').oninput=f;$('#xNeu').onclick=()=>eigene();bl.onclick=e=>{const b=e.target.closest('[data-k]');if(b)(c||details)(b.dataset.k)};$('#suchA').focus()}
+/* ---------- Suche: feste Leiste oben und in jedem Kartenfenster ---------- */
+const serienName=k=>k.s==='base'?'Base-Set':INSERTS.find(i=>i[0]===k.s)[1];
+const suchText=k=>k.st??=glatt([k.nr,k.p,k.wer||'',TEAMS[k.t][0],serienName(k),k.art==='rc'?'rookie rc':k.art==='kombi'?'kombikarte combo':k.art==='team'?'teamkarte':''].join(' '));
+function kartenZu(q){q=glatt(q).trim();if(!q)return null;const w=q.split(/[^a-z0-9]+/).filter(Boolean),hab=new Map;for(const e of eintraege())if(e.karte)hab.set(e.karte,(hab.get(e.karte)||0)+e.anz);
+  const nr=/^#?\d+$/.test(q)?q.replace('#',''):null;
+  // Wortanfänge zählen; nur wenn das nichts ergibt, auch Treffer mitten im Wort (z. B. „jj“ für J.J.)
+  const genau=k=>w.every(x=>(k.sw??=' '+suchText(k).replace(/[^a-z0-9]+/g,' ')).includes(' '+x)),grob=k=>(k.sg??=suchText(k).replace(/[^a-z0-9]+/g,'')).includes(w.join('')),passt=saisonKarten().some(genau)?genau:grob;
+  return saisonKarten().filter(k=>nr?k.nr===nr||nr.length>1&&k.nr.startsWith(nr)||k.nr.endsWith('-'+nr):passt(k))
+    .map(k=>({k,n:hab.get(k.id)||0})).sort((a,b)=>(nr?(b.k.nr===nr)-(a.k.nr===nr):0)||!!b.n-!!a.n||(b.k.s==='base')-(a.k.s==='base'))}
+function trefferHtml(q){const l=kartenZu(q);if(!l)return'';const zeile=({k,n})=>{const e=n&&eintraege().filter(x=>x.karte===k.id).sort(vorn)[0];
+    return`<div class="fund${n?'':' fehlt'}"><button data-k="${k.id}">${karteHtml(k,e?info(e).v:null,e||null)}<span><b>${esc(k.p)}</b><small>Nr. ${esc(k.nr)}, ${esc(serienName(k))}</small><small class="hab">${n?`${n}× in deiner Sammlung`:'Fehlt dir noch'}</small></span></button><button class="plus" data-p="${k.id}" aria-label="${esc(k.p)} Nr. ${esc(k.nr)} hinzufügen">+</button></div>`};
+  return l.length?l.slice(0,60).map(zeile).join('')+(l.length>60?`<p>${l.length-60} weitere. Schreib mehr vom Namen.</p>`:''):'<p>Nichts gefunden. Prüfe die Schreibweise oder such nach der Kartennummer.</p>'}
+// + legt eine normale Karte dazu, Varianten werden in der Karte selbst eingetragen
+function dazu(id){zugang({id:neuId(),neu:Date.now(),karte:id,var:'base',ser:0,anz:1});const n=eintraege().find(e=>e.karte===id&&e.var==='base').anz;toast(`${K[id].p}, normale Karte: jetzt ${n}×`)}
+const fund=$('#fund'),sf=$('#suchFest');
+function zeigFund(){const q=sf.value;$('#suchWeg').hidden=!q;fund.hidden=!q.trim();if(!fund.hidden){const o=fund.scrollTop;fund.innerHTML=trefferHtml(q);fund.scrollTop=o;nachladen(fund)}}
+sf.oninput=()=>{fund.scrollTop=0;zeigFund()};$('#suchWeg').onclick=()=>{sf.value='';zeigFund();sf.focus()};
+sf.onkeydown=e=>{if(e.key==='Enter')sf.blur();if(e.key==='Escape'){sf.value='';zeigFund()}};fund.addEventListener('pointerdown',()=>sf.blur());
+fund.onclick=e=>{const b=e.target.closest('[data-k]'),p=e.target.closest('[data-p]');if(p){dazu(p.dataset.p)}else if(b)details(b.dataset.k)};
+function suche(){ansicht(document.body.dataset.a);sf.focus()}
+// Suchfeld im Kartenfenster: Treffer erscheinen an Stelle der Karte
+function suchKopf(){bl.querySelector('.kopf').insertAdjacentHTML('beforeend','<input id="suchK" type="search" enterkeyhint="search" placeholder="Nächste Karte suchen" aria-label="Nächste Karte suchen">');bl.classList.add('mitSuche');bl.insertAdjacentHTML('beforeend','<div id="fundK" hidden></div>');
+  const i=$('#suchK'),z=$('#fundK'),f=()=>{const an=!!i.value.trim();bl.classList.toggle('sucht',an);z.hidden=!an;z.innerHTML=trefferHtml(i.value);nachladen(z)};i.oninput=()=>{bl.scrollTop=0;f()};i.onkeydown=e=>{if(e.key==='Enter')i.blur()};
+  z.onclick=e=>{e.stopPropagation();const b=e.target.closest('[data-k]'),p=e.target.closest('[data-p]');if(p){dazu(p.dataset.p);f()}else if(b)details(b.dataset.k)}}
 $('#menuKn').onclick=()=>{const z=o=>{const f=faecher(o);return o==='limit'||o==='extra'?f.length:f.filter(x=>x.da).length+'/'+f.length};
-  mn.innerHTML=`<h2>Menü</h2><button class="p" data-m="suche">Alle Karten durchsuchen</button><button class="p" data-m="dop">Doppelte Karten</button><button class="p" data-m="einst">Einstellungen</button>${ordnerListe().filter(g=>g[1].length).map(([g,l])=>`<h3>${g}</h3>${l.map(([k,n])=>`<button class="p" data-o="${k}">${esc(n)}<span>${z(k)}</span></button>`).join('')}`).join('')}`;mn.showModal();mn.scrollTop=0};
-mn.addEventListener('click',e=>{const b=e.target.closest('.p');if(!b)return;mn.close();const d=b.dataset;if(d.o)oeffne(d.o);if(d.m==='suche')suche();if(d.m==='einst')einstellungen();if(d.m==='dop'){filter='dop';ansicht('liste');zeigListe()}});
+  mn.innerHTML=`<h2>Menü</h2><button class="p" data-m="dop">Doppelte Karten</button><button class="p" data-m="eigene">Autogramm oder Trikotkarte eintragen</button><button class="p" data-m="einst">Einstellungen</button>${ordnerListe().filter(g=>g[1].length).map(([g,l])=>`<h3>${g}</h3>${l.map(([k,n])=>`<button class="p" data-o="${k}">${esc(n)}<span>${z(k)}</span></button>`).join('')}`).join('')}`;mn.showModal();mn.scrollTop=0};
+mn.addEventListener('click',e=>{const b=e.target.closest('.p');if(!b)return;mn.close();const d=b.dataset;if(d.o)oeffne(d.o);if(d.m==='eigene')eigene();if(d.m==='einst')einstellungen();if(d.m==='dop'){filter='dop';ansicht('liste');zeigListe()}});
+
+/* ---------- Ansagen: Namen oder Nummern nacheinander sprechen ---------- */
+// Klangschrift, damit auch falsch verstandene Namen passen (Kate Klapnick -> Cade Klubnik)
+const klang=s=>glatt(s).replace(/[^a-z]/g,'').replace(/sch|sh|ch(?=[^r])/g,'s').replace(/ph|v|w/g,'f').replace(/ck|ch|q|x|c(?![eiy])/g,'k').replace(/c|z/g,'s').replace(/th|d/g,'t').replace(/b/g,'p').replace(/g/g,'k').replace(/j(?=[^aeiouy]|$)/g,'i').replace(/ie|ee|ea|y/g,'i').replace(/ai|ei|ey|ae/g,'e').replace(/ou|oo|au|aw|ow/g,'o').replace(/([aeiou])h/g,'$1').replace(/(.)\1+/g,'$1');
+const abst=(a,b)=>{let v=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const n=[i];for(let j=1;j<=b.length;j++){const voc=/[aeiou]/.test(a[i-1])&&/[aeiou]/.test(b[j-1]);n[j]=Math.min(v[j]+(/[aeiou]/.test(a[i-1])?.6:1),n[j-1]+(/[aeiou]/.test(b[j-1])?.6:1),v[j-1]+(a[i-1]===b[j-1]?0:voc?.45:1))}v=n}return v[b.length]};
+const aehnl=(a,b)=>a&&b?1-abst(a,b)/Math.max(a.length,b.length):0;
+const EXTRAWORT={leather:'football',leder:'football',ledder:'football',football:'football',rainbow:'rainbow',regenbogen:'rainbow',holo:'holo'},MALWORT={zweimal:2,doppelt:2,dreimal:3,viermal:4,twice:2};
+let ansageNamen;
+function namenListe(){if(ansageNamen?.j===jahr)return ansageNamen.l;const l=saisonKarten().filter(k=>k.s==='base'&&k.t!=='NFL').map(k=>{const w=k.p.replace(/ (Jr\.|Sr\.|II|III|IV)$/,'').split(' ');return{k,ganz:klang(w.join('')),vor:klang(w[0]),nach:klang(w.slice(1).join('')),teile:w.length}});ansageNamen={j:jahr,l};return l}
+const treffCache=new Map;
+function treffer(worte){const key=jahr+worte.join(' ');if(treffCache.has(key))return treffCache.get(key);const g=klang(worte.join('')),erst=klang(worte[0]),rest=klang(worte.slice(1).join(''));
+  const l=namenListe().map(n=>{let s=aehnl(g,n.ganz);if(worte.length>1&&n.nach)s=Math.max(s*.96,.4*aehnl(erst,n.vor)+.6*aehnl(rest,n.nach));if(worte.length===1&&n.nach)s=Math.max(s,g.length>2?aehnl(g,n.nach)*.93:0);return{k:n.k,s}}).sort((a,b)=>b.s-a.s||a.k.nr-b.k.nr).slice(0,4);treffCache.set(key,l);return l}
+function hoere(text){const aus=[];
+  for(const satz of text.split(/[,;\n!?]+|\.(?=\s|$)|\s(?:und|and|dann|danach|weiter|nächster|nächste|nächstes|next)(?=\s|$)/i)){
+    const w=satz.replace(/(\d)\s*(?:x|mal)\b/gi,'$1mal').split(/[\s]+/).map(x=>x.replace(/^[#.]+|[.]+$/g,'')).filter(x=>x&&!/^(nummer|nr|number|äh|ähm|also|noch|einmal|eine|ein|einen|den|die|der|normale|normal|von|habe|ich|karte|rookie)$/i.test(x));if(!w.length)continue;
+    const n=w.length,best=Array(n+1).fill(null);best[0]={p:0,l:[]};
+    const setze=(i,p,x)=>{if(!best[i]||p>best[i].p)best[i]={p,l:x}};
+    for(let i=0;i<n;i++){const b=best[i];if(!b)continue;const t=w[i].toLowerCase();
+      const mal=MALWORT[t]||+(t.match(/^(\d)mal$/)||[])[1];
+      if(mal){setze(i+1,b.p,[...b.l,{mal}]);continue}
+      if(/^\d{1,3}$/.test(t)){const k=K['base-'+ +t];setze(i+1,b.p+(k?3:0),k&&k.j===jahr?[...b.l,{l:[{k,s:1}]}]:b.l);continue}
+      if(EXTRAWORT[t]&&b.l.at(-1)?.l){setze(i+1,b.p+1,[...b.l,{v:EXTRAWORT[t]}]);continue}
+      setze(i+1,b.p-.6,[...b.l,{wort:w[i]}]);
+      for(let m=1;m<=4&&i+m<=n;m++){const g=w.slice(i,i+m);if(g.some(x=>/\d/.test(x)))break;const l=treffer(g),s=l[0].s;if(s>=(m===1?.8:.6))setze(i+m,b.p+(s-.42)*(m===1?1.1:Math.min(3,m+.6)),[...b.l,{l,gesagt:g.join(' ')}])}}
+    let mal=1;for(const x of best[n].l){if(x.mal){if(aus.length&&aus.at(-1).satz===satz)aus.at(-1).anz=x.mal;else mal=x.mal}else if(x.v){aus.at(-1).var=x.v}
+      else if(x.l){aus.push({satz,k:x.l[0].k,l:x.l,s:x.l[0].s,sicher:x.l[0].s>.8&&(!x.l[1]||x.l[0].s-x.l[1].s>.07),gesagt:x.gesagt||'Nr. '+x.l[0].k.nr,anz:mal,var:'base'});mal=1}
+      else{const v=aus.at(-1);if(v&&v.satz===satz&&!v.k)v.gesagt+=' '+x.wort;else aus.push({satz,k:null,l:[],gesagt:x.wort})}}}
+  return aus}
+function ansage(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let an=false,rec=null,fertig='',wahl=new Map,weg=new Set,liste=[];
+  fenster('Karten ansagen',`<p class="leise">Sag die Spieler nacheinander, auch Kartennummern gehen. Beispiel: „Saquon Barkley, Barion Brown Leather, 309“.</p>${SR?'<button class="kn haupt" id="aMik">Mikrofon starten</button>':''}<p class="leise" id="aInfo">${SR?'Oder tippe ins Feld und nimm das Mikrofon auf der Tastatur.':'Tippe ins Feld und dann auf das Mikrofon auf der Tastatur.'}</p><textarea id="aText" rows="3" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Gesagte Namen" placeholder="Hier erscheint, was du sagst"></textarea><div id="aListe"></div><div class="aFuss"><button class="kn haupt" id="aOk" disabled>Eintragen</button><button class="kn" id="aLeer">Von vorn</button></div>`);
+  const t=$('#aText'),info=$('#aInfo'),mik=$('#aMik');
+  const mal=()=>{liste=hoere(t.value).map((x,i)=>{const id=i+'|'+x.gesagt,w=wahl.get(id);return{...x,id,...(w||{}),aus:weg.has(id)}}).filter(x=>!x.aus);const ok=liste.filter(x=>x.k),n=ok.reduce((s,x)=>s+x.anz,0);
+    $('#aListe').innerHTML=[...liste].reverse().map(x=>{const da=x.k?eintraege().filter(e=>e.karte===x.k.id).reduce((s,e)=>s+e.anz,0):0;return`<div class="ans${x.k?x.sicher?'':' unsicher':' nichts'}"><div>${x.k?`<b>${esc(x.k.p)}${x.anz>1?` (${x.anz}×)`:''}</b><small>Nr. ${esc(x.k.nr)}${x.var!=='base'?', '+esc(kurz(VAR.find(v=>v.k===x.var))):''}, ${da?`hast du schon ${da}×`:'neu für dich'}</small>`:`<b>Nicht erkannt</b><small>Verstanden: „${esc(x.gesagt)}“</small>`}${x.k&&!x.sicher?`<label>Verstanden: „${esc(x.gesagt)}“. Richtig ist:<select data-w="${esc(x.id)}">${x.l.map(o=>`<option value="${o.k.id}"${o.k.id===x.k.id?' selected':''}>${esc(o.k.p)}, Nr. ${esc(o.k.nr)}</option>`).join('')}</select></label>`:''}</div><button class="zu" data-x="${esc(x.id)}" aria-label="Entfernen">×</button></div>`}).join('');
+    const b=$('#aOk');b.disabled=!n;b.textContent=n?`${n} ${n===1?'Karte':'Karten'} eintragen`:'Eintragen'};
+  const stop=()=>{an=false;try{rec?.stop()}catch{}rec=null;if(mik){mik.textContent='Mikrofon starten'}};
+  t.oninput=mal;$('#aListe').onchange=e=>{const w=e.target.dataset.w;if(w){wahl.set(w,{k:K[e.target.value],sicher:true});mal()}};
+  $('#aListe').onclick=e=>{const x=e.target.closest('[data-x]');if(x){weg.add(x.dataset.x);mal()}};
+  $('#aLeer').onclick=()=>{t.value=fertig='';wahl.clear();weg.clear();mal()};
+  $('#aOk').onclick=()=>{stop();const ok=liste.filter(x=>x.k);let n=0;for(const x of ok){zugang({id:neuId(),neu:Date.now()+n,karte:x.k.id,var:x.var,ser:0,anz:x.anz});n+=x.anz}t.value=fertig='';wahl.clear();weg.clear();mal();toast(`${n} ${n===1?'Karte':'Karten'} eingetragen`)};
+  if(mik)mik.onclick=()=>{if(an)return stop();fertig=t.value.trim()?t.value.trim()+', ':'';an=true;mik.textContent='Mikrofon stoppen';info.textContent='Ich höre zu …';
+    const los=()=>{if(!an||!bl.open)return;rec=new SR;rec.lang='en-US';rec.continuous=true;rec.interimResults=true;let mein='';
+      rec.onresult=e=>{let f='',z='';for(const r of e.results){if(r.isFinal)f+=r[0].transcript.trim()+', ';else z+=r[0].transcript}mein=f;t.value=fertig+f+z;t.scrollTop=1e6;mal()};
+      rec.onerror=e=>{if(/not-allowed|service-not-allowed|audio-capture|language/.test(e.error)){stop();info.textContent='Das Mikrofon geht hier nicht direkt. Tippe ins Feld und nimm das Mikrofon auf der Tastatur.';t.focus()}};
+      rec.onend=()=>{fertig+=mein;if(an)setTimeout(los,150)};try{rec.start()}catch{stop();info.textContent='Tippe ins Feld und nimm das Mikrofon auf der Tastatur.'}};los()};
+  bl.onclick=null;bl.addEventListener('close',stop,{once:true})}
+$('#mikKn').onclick=ansage;
 
 /* ---------- Scannen ---------- */
 const sc=$('#scan'),vid=$('video',sc),rah=$('#rahmen');let strom,lauf=0,ziel={s:'v',e:null};
@@ -200,7 +269,7 @@ async function fertigBild(c,ok){lageG=0;const nr=++bildNr;sc.close();const s=sch
   let l=[],g=0,leder='',sicher=true;try{({l,g,leder='',sicher=true}=await lesen(c))}catch{}if(nr!==bildNr||!$('#sTxt'))return;lageG=g;const da=l.filter(x=>x.s>l[0].s-1).slice(0,24).map(x=>x.c);$('#sTxt').textContent=da.length?(sicher?'Erkannt. Stimmt die Karte?':'Spieler erkannt. Wähle unten die richtige Serie.'):VORSCHAU?'Die Namenserkennung läuft erst in der fertigen App. Such die Karte hier unten.':'Den Namen konnte ich nicht lesen. Such die Karte unten.';liste(da);if(da.length){waehle(da[0].id);if(leder&&$('#fVar')){$('#fVar').value=leder;$('#fVar').onchange();$('#sTxt').textContent=leder==='football'?'Erkannt, mit braunem Lederrand. Stimmt das?':'Erkannt, mit grünem Rand. Prüf bitte Variante und Nummer.'}}}
 
 /* ---------- Abgleich mit GitHub ---------- */
-const VERSION=9; // erhöhen, wenn sich karten.js, preise.js oder preise.yml ändern
+const VERSION=14; // erhöhen, wenn sich karten.js, preise.js oder preise.yml ändern
 let V={},stat='';
 const gh=(p,o={})=>fetch(`${GH}/repos/${V.wer}/${V.repo}${p}`,{method:o.m||'GET',cache:'no-store',headers:{Authorization:'Bearer '+V.token,Accept:o.roh?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body:o.b?JSON.stringify(o.b):undefined});
 const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)},enc=s=>new TextEncoder().encode(s);

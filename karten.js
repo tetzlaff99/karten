@@ -75,12 +75,14 @@ const IVAR=[['base','Normal',0,'#e9e8e4',1],['crackle','Crackle Foil',0,'#c9ced3
 // Neue Saison: eigene Datenblöcke mit j:2027 anhängen, Serienkürzel und Karten-IDs müssen eindeutig bleiben (z. B. id 'base27-1', Serie '27AK').
 const SAISONS=[2026];
 INSERTS.forEach(i=>i.j=2026);
+// Kombikarten #291 bis #300: Titel|Spieler
+const KOMBI=["KC's Finest|Patrick Mahomes II, Travis Kelce","Raging Bills|Josh Allen, James Cook","Bengals Shred|Joe Burrow, Ja'Marr Chase","Seattle Slays|Sam Darnold, Jaxon Smith-Njigba","Dawg Pound","America's Duo|CeeDee Lamb, George Pickens","Double-J's","ATL Birds Fly","Rev It Up|Jahmyr Gibbs, Amon-Ra St. Brown","Quoth the Ravens"];
 const KARTEN=[],K={};
 {
  const team={};
- BASE.split(/[;\n]/).forEach((z,i)=>{let [p,t]=z.split('|');const nr=i+1;let art=nr>300?'rc':'';
-  if(p==='@'){p=TEAMS[t][0];art='team'}else if(p==='+'){p='Kombikarte '+TEAMS[t][0].split(' ').pop();art='kombi'}else if(t==='NFL')art='kombi';else team[p]=t;
-  KARTEN.push({id:'base-'+nr,s:'base',nr:''+nr,p,t,art})});
+ BASE.split(/[;\n]/).forEach((z,i)=>{let [p,t]=z.split('|'),wer;const nr=i+1;let art=nr>300?'rc':'';
+  if(p==='@'){p=TEAMS[t][0];art='team'}else if(p==='+'){[p,wer]=KOMBI[nr-291].split('|');art='kombi'}else if(t==='NFL')art='kombi';else team[p]=t;
+  KARTEN.push({id:'base-'+nr,s:'base',nr:''+nr,p,t,art,...(wer?{wer}:{})})});
  for(const [k,,,liste,druck] of INSERTS)liste.split(';').forEach((z,i)=>{let nr=''+(i+1);const g=z.match(/^(\w+)=(.*)$/);if(g){nr=g[1];z=g[2]}
   const [p,t]=z.split('|');KARTEN.push({id:k+'-'+nr,s:k,nr:(druck||k)+'-'+nr,p,t:t||team[p]||'NFL',art:/^91TR|^57/.test(k)?'rc':''})});
  for(const c of KARTEN){c.j=2026;K[c.id]=c}
@@ -89,4 +91,13 @@ const KARTEN=[],K={};
 const LEITER=[[1,500],[5,150],[10,90],[25,45],[50,26],[70,21],[76,20],[99,16],[150,11],[250,8],[399,6],[1200,3.5],[2026,3]];
 const faktorRun=r=>{if(!r)return 2;for(let i=0;i<LEITER.length;i++){const [a,x]=LEITER[i];if(r===a)return x;if(r<a){if(!i)return x;const [b,y]=LEITER[i-1];return Math.exp(Math.log(y)+(Math.log(x)-Math.log(y))*(Math.log(r)-Math.log(b))/(Math.log(a)-Math.log(b)))}}return 2.5};
 const varianten=karte=>karte&&karte.s!=='base'?IVAR:VAR;
-if(typeof module!=='undefined')module.exports={SAISONS,TEAMS,INSERTS,KARTEN,K,VAR,IVAR,faktorRun,varianten};
+const fakt=(karte,k)=>{if(/^run/.test(k))return faktorRun(+k.slice(3));const v=varianten(karte).find(v=>v.k===k);return v?(v.run?faktorRun(v.run):v.x):2.5};
+const HAEUFIG=/^(91TF|91TR|NFLS|TP|PC|BTP|25GH|TM|TD|1YC|4YC|WC|DD|CB|CK|AHC|ATT|GOTG)$/;
+// Richtwerte in Dollar für nummerierte Karten eines normalen Spielers, aus Verkäufen und Angeboten vom Herbst 2026:
+// /99 Green Football Bills-Team 8, Cowboys-Duo 10; /76 Independence Day Brissett 4, Harrison 20; /25 Orange Football Doubs 10, Pierce 20 (Angebote)
+const RICHT=[[1,200],[5,60],[10,30],[25,14],[50,11],[76,9],[99,7.5],[150,5],[250,4],[399,3],[1200,1.8],[2026,1.5]];
+const anker=(r,karte)=>{if(karte.s!=='base'&&!HAEUFIG.test(karte.s))return null;let x=RICHT.at(-1)[1];for(let i=0;i<RICHT.length;i++){const [a,y]=RICHT[i];if(r<=a){if(!i||r===a){x=y;break}const [c,z]=RICHT[i-1];x=Math.exp(Math.log(z)+(Math.log(y)-Math.log(z))*(Math.log(r)-Math.log(c))/(Math.log(a)-Math.log(c)));break}}return x*(karte.art==='rc'?1.4:karte.s==='GOTG'?4:1)};
+// Paketpreis in Dollar: Was ist die Karte wert, wenn sie niemand einzeln kauft? Maßstab sind verkaufte Komplettsets (400 Karten für 45 bis 55 $).
+// null = seltene Serie, dann zählen nur echte Verkäufe
+const paket=(karte,k)=>{const x=karte.s==='base'?(karte.art==='rc'?.15:karte.art==='team'||karte.art==='kombi'?.06:+karte.nr>260&&+karte.nr<271?.2:.08):HAEUFIG.test(karte.s)?.3:null;return x===null?null:k==='base'?x:Math.max(karte.s==='base'?.3:.5,x*2*fakt(karte,k))};
+if(typeof module!=='undefined')module.exports={fakt,anker,paket,HAEUFIG,SAISONS,TEAMS,INSERTS,KARTEN,K,VAR,IVAR,faktorRun,varianten};
