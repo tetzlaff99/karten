@@ -19,8 +19,9 @@ function info(e){ // alles Anzeigbare zu einem Eintrag
   const k=e.karte?K[e.karte]:null,x=e.eigen||{},v=k&&varianten(k).find(v=>v.k===e.var);
   return{k:k||{id:null,s:'extra',nr:x.nr||'',p:x.p||'Eigene Karte',t:x.t||'NFL',art:''},v:v||{k:e.var,n:x.vn||'Andere Variante',run:+x.run||0,f:'#9fb6c8'},serie:k?(k.s==='base'?'Base':INSERTS.find(i=>i[0]===k.s)[1]):x.serie||'Eigene'}}
 // Ausgewertete Preise kommen aus der Nachtabfrage. Neue Karten bekommen sofort einen vorläufigen Wert.
-const vorlaeufig=(k,v)=>{if(!k||!v)return null;const u=v.run?anker(v.run,k):paket(k,v.k)*(P.m?.[k.j]?.satz||1);return u?{u,n:0,a:v.run?'m':'g'}:null};
-const wertUsd=e=>{if(!e.karte||e.var==='andere')return null;const w=P.w[e.karte+'~'+e.var],k=K[e.karte];return w&&w.r===12?w:vorlaeufig(k,k&&varianten(k).find(v=>v.k===e.var))||w||null};
+const vorlaeufig=(k,v)=>{if(!k||!v)return null;const B=P.b?.[k.j],u=v.run?anker(v.run,k,B):paket(k,v.k,B,P.m?.[k.j]?.satz||1);return u?{u,n:0,a:v.run?'m':'g'}:null};
+const nachfrage=k=>{const s=staerke(k,P.b?.[k.j]);return s>=10?'sehr hoch':s>=4?'hoch':s>=1.9?'über dem Schnitt':s>=.9?'normal':'gering'};
+const wertUsd=e=>{if(!e.karte||e.var==='andere')return null;const w=P.w[e.karte+'~'+e.var],k=K[e.karte];return w&&(w.r===16||w.r===12&&w.n&&w.a==='v')?w:vorlaeufig(k,k&&varianten(k).find(v=>v.k===e.var))||w||null};
 const geld=u=>{const eur=E.waehrung==='eur'&&P.kurs,x=eur?u*P.kurs:u;return new Intl.NumberFormat('de-DE',{style:'currency',currency:eur?'EUR':'USD',maximumFractionDigits:x>=100?0:2,minimumFractionDigits:x>=100?0:2}).format(x)};
 const bezug=e=>{const i=info(e);return(i.v.k==='base'?'':i.v.n.replace(/ \/2026$/,''))+(i.v.run?` ${e.ser||'?'}/${i.v.run}`:'')||i.serie};
 const text=e=>{const i=info(e);return[i.serie,i.v.k==='base'?'':i.v.n.replace(/ \/2026$/,'')].filter(Boolean).join(', ')+(i.v.run?` ${e.ser||'?'}/${i.v.run}`:'')};
@@ -62,9 +63,9 @@ function seiteHtml(n){const o=F.slice(n*9,n*9+9),vv=akt.startsWith('var:')?VAR.f
 const st=$('.stapel');
 function blatt(n){const d=document.createElement('div');d.className='seite';d.innerHTML=seiteHtml(n);nachladen(d);return d}
 function zeigOrdner(){F=faecher(akt);seite=Math.min(seite,seiten()-1);st.replaceChildren(blatt(seite));ordText()}
-function ordText(){const da=F.filter(f=>f.da).length;$('#ordZahl').textContent=akt==='limit'||akt==='extra'?da+(da===1?' Karte':' Karten'):`${da}/${F.length}`;
-  $('#ordWahl').innerHTML=ordnerListe().filter(g=>g[1].length).map(([g,l])=>`<optgroup label="${g}">${l.map(([k,n])=>`<option value="${k}"${k===akt?' selected':''}>${esc(n)}</option>`).join('')}</optgroup>`).join('');seitText()}
-function seitText(){$('#seitText').textContent=`Seite ${seite+1} von ${seiten()}`;const w=$('#seitWahl');w.max=seiten();w.value=seite+1;w.disabled=seiten()<2;$('#zur').disabled=!nachbar(-1);$('#vorw').disabled=!nachbar(1)}
+function ordText(){const da=F.filter(f=>f.da).length;$('#ordZahl').innerHTML=zaehlbar(akt)?`${da}/${F.length} ${da===F.length?HAKEN:`<small>${proz(da,F.length)} %</small>`}`:da+(da===1?' Karte':' Karten');
+  $('#ordWahl').innerHTML=ordnerListe().filter(g=>g[1].length).map(([g,l])=>`<optgroup label="${g}">${l.map(([k,n])=>`<option value="${k}"${k===akt?' selected':''}>${esc(n)}${zaehlbar(k)&&stand(faecher(k)).voll?' ✓':''}</option>`).join('')}</optgroup>`).join('');seitText()}
+function seitText(){$('#seitText').innerHTML=`Seite ${seite+1} von ${seiten()}${zaehlbar(akt)&&seiteVoll(F,seite)?' '+HAKEN:''}`;const w=$('#seitWahl');w.max=seiten();w.value=seite+1;w.disabled=seiten()<2;$('#zur').disabled=!nachbar(-1);$('#vorw').disabled=!nachbar(1)}
 function nachbar(r){const z=seite+r;if(z>=0&&z<seiten())return{o:akt,f:F,z};const l=reihe(),i=l.indexOf(akt),o=i<0?null:l[i+r];if(!o)return null;const f=faecher(o);return{o,f,z:r>0?0:Math.max(1,Math.ceil(f.length/9))-1}}
 // Umblättern: die obere Seite dreht sich um die Ringe links
 let zug=null;const ruhig=matchMedia('(prefers-reduced-motion:reduce)');
@@ -82,10 +83,33 @@ buch.addEventListener('click',e=>{if(Date.now()-schluck<300)return;const t=e.tar
 buch.addEventListener('keydown',e=>{if(e.key==='ArrowRight')blaettere(1);if(e.key==='ArrowLeft')blaettere(-1)});
 $('#zur').onclick=()=>blaettere(-1);$('#vorw').onclick=()=>blaettere(1);
 $('#seitWahl').oninput=e=>{if(zug)return;seite=e.target.value-1;st.replaceChildren(blatt(seite));seitText()};
-function oeffne(o){akt=o;seite=0;ansicht('ordner');zeigOrdner()}
+function oeffne(o,s=0){akt=o;seite=s;ansicht('ordner');zeigOrdner()}
 $('#ordWahl').onchange=e=>oeffne(e.target.value);
 function ansicht(a){document.body.dataset.a=a;$('#ordKn').setAttribute('aria-pressed',a==='ordner');$('#lisKn').setAttribute('aria-pressed',a==='liste')}
 $('#ordKn').onclick=()=>ansicht('ordner');$('#lisKn').onclick=()=>ansicht('liste');
+
+/* ---------- Fortschritt ---------- */
+const HAKEN='<svg class="haken" viewBox="0 0 20 20" role="img" aria-label="vollständig"><circle cx="10" cy="10" r="10"/><path d="M5.5 10.4l3 3 6-6.6"/></svg>';
+const zaehlbar=o=>o!=='limit'&&o!=='extra';
+// 100 % erscheint nur, wenn wirklich nichts mehr fehlt
+const proz=(da,n)=>da?Math.max(1,Math.floor(da/n*100)):0;
+const stand=f=>{const da=f.filter(x=>x.da).length;return{da,n:f.length,voll:f.length>0&&da===f.length}};
+const seiteVoll=(f,n)=>{const s=f.slice(n*9,n*9+9);return s.length>0&&s.every(x=>x.da)};
+const volleSeiten=f=>{let v=0;const n=Math.ceil(f.length/9);for(let i=0;i<n;i++)v+=seiteVoll(f,i);return[v,n]};
+const KAPITEL=[['spieler','Spieler',k=>!k.art&&+k.nr<261],['future','Future Stars',k=>!k.art&&+k.nr>260],['team','Teamkarten',k=>k.art==='team'],['leader','Statistik-Beste',k=>k.art==='kombi'&&+k.nr<291],['kombi','Kombikarten',k=>k.art==='kombi'&&+k.nr>290],['rookie','Rookies',k=>k.art==='rc']];
+function kapitel(id){ // Name, Ordner und Fächer eines Kapitels
+  if(id.startsWith('ins:'))return{n:INSERTS.find(i=>i[0]===id.slice(4)&&i.j===jahr)[1],o:id,f:faecher(id)};
+  const f=faecher('base'),c=KAPITEL.find(c=>c[0]===id);return c?{n:c[1],o:'base',f:f.filter(x=>c[2](x.k))}:{n:'Base-Set',o:'base',f}}
+function kapZeile(id,gross){const {n,f}=kapitel(id),s=stand(f),p=proz(s.da,s.n),[v,m]=volleSeiten(f),mitS=id==='base'||id.startsWith('ins:');
+  const nr=f.map(x=>+x.k.nr),b=!mitS?`Nr. ${nr[0]} bis ${nr.at(-1)}`:`${v} von ${m} ${m===1?'Seite':'Seiten'} voll`;
+  return`<button class="kap${gross?' gross1':''}${s.voll?' voll':''}" data-kap="${id}"><b>${esc(n)}</b><span class="kp">${s.voll?HAKEN:''}${p} %</span><span class="bal"><i style="width:${s.da/s.n*100}%"></i></span><small>${s.da} von ${s.n}, ${b}</small><small class="kr">${s.voll?'vollständig':`${s.n-s.da} ${s.n-s.da===1?'fehlt':'fehlen'}`}</small></button>`}
+function fortschritt(){const ins=INSERTS.filter(i=>i.j===jahr).map(i=>({id:'ins:'+i[0],s:stand(faecher('ins:'+i[0]))})),q=x=>x.s.da/x.s.n,an=ins.filter(x=>x.s.da).sort((a,b)=>q(b)-q(a)),leer=ins.filter(x=>!x.s.da),fertig=[...KAPITEL.map(c=>stand(kapitel(c[0]).f)),...ins.map(x=>x.s)].filter(s=>s.voll).length;
+  fenster('Fortschritt '+jahr,`<p class="leise">${fertig} von ${KAPITEL.length+ins.length} Kapiteln vollständig. Tippe auf ein Kapitel, um zu sehen, was fehlt.</p>${kapZeile('base',1)}${KAPITEL.map(c=>kapZeile(c[0])).join('')}<h3 class="kapT">Insert-Serien</h3>${an.map(x=>kapZeile(x.id)).join('')||'<p class="leise">Noch keine Insert-Karten.</p>'}${leer.length?`<details><summary>Noch nicht begonnen (${leer.length})</summary>${leer.map(x=>kapZeile(x.id)).join('')}</details>`:''}`)}
+function fehlt(id){const {n,o,f}=kapitel(id),alle=faecher(o),s=stand(f),l=f.filter(x=>!x.da),nurVar=l.filter(x=>x.e||x.hin).length,ziel=Math.max(0,Math.floor(alle.findIndex(x=>x.k.id===(l[0]||f[0]).k.id)/9));
+  const zahl=Math.ceil(alle.length/9),voll=[];if(id==='base'||id.startsWith('ins:'))for(let i=0;i<zahl;i++)if(seiteVoll(alle,i))voll.push(i+1);
+  fenster(n,`${kapZeile(id,1).replace('<button','<div').replace(/<\/button>$/,'</div>').replace(/ data-kap="[^"]*"/,'')}${voll.length?`<p class="leise">${voll.length===1?'Volle Seite':'Volle Seiten'}: ${voll.join(', ')} ${HAKEN}</p>`:''}${nurVar?`<p class="leise">${nurVar===1?'Eine Karte hast du':nurVar+' Karten hast du'} bisher nur als besondere Variante. ${o==='base'?'Fürs Base-Set zählt die normale Karte.':'Nummerierte Karten zählen hier nicht mit.'}</p>`:''}<div class="reihe"><button class="kn" data-fort>Alle Kapitel</button><button class="kn" data-zeig="${o}|${ziel}">Im Ordner zeigen</button></div>${l.length?`<h3 class="kapT">${l.length===1?'Diese Karte fehlt':`Diese ${l.length} Karten fehlen`}</h3><div class="fehl">${l.map(x=>`<button data-k="${x.k.id}"><span>${esc(x.k.nr)}</span><b>${esc(x.k.p)}</b><small>${x.e||x.hin?'nur Variante':x.k.art==='team'||x.k.t==='NFL'?'':x.k.t}</small></button>`).join('')}</div>`:''}`)}
+$('#ordZahl').onclick=fortschritt;
+$('#blatt').addEventListener('click',e=>{const t=e.target.closest('[data-kap],[data-fort],[data-zeig],.fehl [data-k]');if(!t)return;const d=t.dataset;if(d.kap)fehlt(d.kap);else if('fort' in d)fortschritt();else if(d.zeig){const [o,s]=d.zeig.split('|');$('#blatt').close();oeffne(o,+s)}else details(d.k)});
 
 /* ---------- Liste ---------- */
 function trend(w){const h=w?.h;if(!h||h.length<2)return'';const [d,u]=h.at(-1),vor=[...h].reverse().find(x=>new Date(d)-new Date(x[0])>=6*864e5)||h[0],q=(u/vor[1]-1)*100;return Math.abs(q)<3?'':`<small class="${q>0?'auf':'ab'}">${q>0?'▲':'▼'} ${Math.abs(q).toFixed(0)} %</small>`}
@@ -113,7 +137,7 @@ function formBind(k){const f=()=>{const a=$('#fVar').value==='andere',v=variante
 function formLies(k,e){const zahl=i=>Math.max(0,parseInt($(i).value)||0),a=$('#fVar').value,v=varianten(k).find(v=>v.k===a),ser=(a==='andere'||v?.run)?zahl('#fSer'):0,run=a==='andere'?zahl('#fRun'):v.run;if(run&&ser>run){toast(`Die Nummer kann nicht größer als ${run} sein.`);return null}
   return Object.assign(e,{karte:k.id,var:a,ser,anz:Math.max(1,zahl('#fAnz')),eigen:a==='andere'?{vn:$('#fVn').value.trim()||'Andere Variante',run}:undefined})}
 const neuId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const ARTEN={m:()=>'Schätzung nach Verkäufen anderer Karten mit ähnlicher Auflage',v:n=>`Berechnet aus ${n} Verkäufen`,w:n=>`Schätzung aus ${n===1?'einem Verkauf':n+' Verkäufen'} und dem Wert in einem Kartenpaket`,s:()=>'Schätzung aus anderen Varianten dieser Karte',k:()=>'Wert wie in einem Kartenpaket, einzeln wird sie kaum verkauft',g:()=>'Vorläufig: Wert wie in einem Kartenpaket. Einzelverkäufe werden noch geprüft'};
+const ARTEN={m:()=>'Schätzung nach Verkäufen anderer Karten mit ähnlicher Auflage',v:n=>`Berechnet aus ${n} Verkäufen`,w:n=>`Schätzung aus ${n===1?'einem Verkauf':n+' Verkäufen'} und der Nachfrage nach diesem Spieler`,s:()=>'Schätzung aus anderen Varianten dieser Karte',k:()=>'Einzeln kaum verkauft. Geschätzt nach Variante und Nachfrage nach diesem Spieler',g:()=>'Vorläufig geschätzt nach Variante und Nachfrage nach diesem Spieler'};
 function kurve(w){const h=w?.h;if(!h||h.length<2)return h?'<p>Die Kurve erscheint, sobald mehrere Tage gesammelt sind.</p>':'';const W=560,H=120,t=h.map(x=>+new Date(x[0])),u=h.map(x=>x[1]),a=Math.min(...u),b=Math.max(...u),s=b-a||b||1,X=i=>4+(t[i]-t[0])/(t.at(-1)-t[0]||1)*(W-8),Y=v=>92-(v-a)/s*68,d=x=>new Date(x).toLocaleDateString('de-DE',{day:'numeric',month:'short'});
   return`<svg class="kurve" viewBox="0 0 ${W} ${H}" role="img" aria-label="Preisverlauf von ${geld(u[0])} bis ${geld(u.at(-1))}"><polyline points="${u.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}" fill="none" stroke="#f1f0ec" stroke-width="3" stroke-linejoin="round"/><circle cx="${X(u.length-1)}" cy="${Y(u.at(-1))}" r="5" fill="#f1f0ec"/><g fill="#b3c6d6" font-size="17"><text x="4" y="14">Hoch ${geld(b)}, tief ${geld(a)}</text><text x="4" y="116">${d(t[0])}</text><text x="${W-4}" y="116" text-anchor="end">${d(t.at(-1))}</text></g></svg>`}
 const ebay=(k,v)=>'https://www.ebay.com/sch/i.html?'+new URLSearchParams({_nkw:`${k.j} topps ${k.p}${k.s==='base'?'':' '+(INSERTS.find(i=>i[0]===k.s)?.[2]||'')}${v&&v.k!=='base'?' '+v.n.replace(/ \(.*| \/.*/g,''):''}${v?.run?' /'+v.run:''}`,LH_Sold:1,LH_Complete:1,_sop:13});
@@ -121,7 +145,7 @@ const zaehler=(v,n)=>`<div class="zaehl"><button data-m="-1" data-v="${v}" aria-
 function menge(id,v,d){const x=eintraege().find(e=>e.karte===id&&e.var===v);if(!x)d>0&&aendern({id:neuId(),neu:Date.now(),karte:id,var:v,ser:0,anz:1});else if(x.anz+d<1)return weg(x,id);else aendern({...x,anz:x.anz+d});const o=bl.scrollTop;details(id);bl.scrollTop=o}
 function weg(x,id){const vor={...x};aendern({id:x.id,del:1});details(id);$('#neu').insertAdjacentHTML('afterbegin','<p>Aus der Sammlung genommen. <button class="kn" id="undo">Rückgängig</button></p>');$('#undo').onclick=()=>{aendern(vor);details(id)}}
 function details(id){const k=K[id],a=eintraege().filter(e=>e.karte===id).sort(vorn),e=a[0],i=e&&info(e),team=TEAMS[k.t][0];
-  fenster(k.p,`<div class="gross${e?.quer&&e.foto?' q'+(e.quer<0?'l':'r'):''}"><button data-dreh="v" aria-label="Karte umdrehen">${karteHtml(k,i?.v,e)}</button><div><p>Nr. ${esc(k.nr)}, ${esc(k.s==='base'?'Base-Set':INSERTS.find(x=>x[0]===k.s)[1])}</p><p>${esc(team)}</p>${k.art==='rc'?'<p>Rookie-Karte</p>':''}${k.wer?`<p>Kombikarte: ${esc(k.wer)}</p>`:''}<p>${a.length?(e.rueck?'Tippe auf die Karte, um sie umzudrehen.':''):'Diese Karte fehlt dir noch.'}</p></div></div>
+  fenster(k.p,`<div class="gross${e?.quer&&e.foto?' q'+(e.quer<0?'l':'r'):''}"><button data-dreh="v" aria-label="Karte umdrehen">${karteHtml(k,i?.v,e)}</button><div><p>Nr. ${esc(k.nr)}, ${esc(k.s==='base'?'Base-Set':INSERTS.find(x=>x[0]===k.s)[1])}</p><p>${esc(team)}</p>${k.art==='rc'?'<p>Rookie-Karte</p>':''}${k.wer?`<p>Kombikarte: ${esc(k.wer)}</p>`:''}${k.art==='team'||k.art==='kombi'?'':`<p>Nachfrage: ${nachfrage(k)}</p>`}<p>${a.length?(e.rueck?'Tippe auf die Karte, um sie umzudrehen.':''):'Diese Karte fehlt dir noch.'}</p></div></div>
   ${a.map(x=>{const j=info(x),w=wertUsd(x);return`<div class="expl"><div class="oben"><h3>${esc(bezug(x))}</h3><b>${w?(w.a==='v'?'':'ca. ')+geld(w.u):'–'}</b></div><p>${w?(ARTEN[w.a]||ARTEN.s)(w.n):x.var==='andere'?'Für eigene Varianten gibt es keinen Preis.':'Der Preis kommt mit der nächsten Aktualisierung.'}</p>${w&&x.anz>1?`<p>${x.anz} Stück zusammen ca. ${geld(w.u*x.anz)}</p>`:''}${kurve(w)}<div class="reihe">${j.v.run||x.var==='andere'?'':zaehler(x.var,x.anz)}<a class="kn" target="_blank" rel="noopener" href="${esc(ebay(k,j.v))}">Letzte Verkäufe bei eBay</a><button class="kn" data-foto="${x.id}">${x.foto?'Neu scannen':'Scannen'}</button><button class="kn" data-rueck="${x.id}">Rückseite ${x.rueck?'ersetzen':'hinzufügen'}</button>${x.foto?`<button class="kn" data-quer="${x.id}">Bild drehen</button>`:''}<button class="kn" data-edit="${x.id}">Bearbeiten</button></div></div>`}).join('')}
   ${a.some(x=>x.var==='base')?'':`<div class="expl"><div class="oben" style="align-items:center"><h3>${k.s==='base'?'Base':'Normale Version'}</h3>${zaehler('base',0)}</div></div>`}
   <div class="abschnitt" id="neu"><button class="kn haupt" data-plus>Variante eintragen</button></div>`);suchKopf();
@@ -162,9 +186,9 @@ function suche(){ansicht(document.body.dataset.a);sf.focus()}
 function suchKopf(){bl.querySelector('.kopf').insertAdjacentHTML('beforeend','<input id="suchK" type="search" enterkeyhint="search" placeholder="Nächste Karte suchen" aria-label="Nächste Karte suchen">');bl.classList.add('mitSuche');bl.insertAdjacentHTML('beforeend','<div id="fundK" hidden></div>');
   const i=$('#suchK'),z=$('#fundK'),f=()=>{const an=!!i.value.trim();bl.classList.toggle('sucht',an);z.hidden=!an;z.innerHTML=trefferHtml(i.value);nachladen(z)};i.oninput=()=>{bl.scrollTop=0;f()};i.onkeydown=e=>{if(e.key==='Enter')i.blur()};
   z.onclick=e=>{e.stopPropagation();const b=e.target.closest('[data-k]'),p=e.target.closest('[data-p]');if(p){dazu(p.dataset.p);f()}else if(b)details(b.dataset.k)}}
-$('#menuKn').onclick=()=>{const z=o=>{const f=faecher(o);return o==='limit'||o==='extra'?f.length:f.filter(x=>x.da).length+'/'+f.length};
-  mn.innerHTML=`<h2>Menü</h2><button class="p" data-m="dop">Doppelte Karten</button><button class="p" data-m="eigene">Autogramm oder Trikotkarte eintragen</button><button class="p" data-m="einst">Einstellungen</button>${ordnerListe().filter(g=>g[1].length).map(([g,l])=>`<h3>${g}</h3>${l.map(([k,n])=>`<button class="p" data-o="${k}">${esc(n)}<span>${z(k)}</span></button>`).join('')}`).join('')}`;mn.showModal();mn.scrollTop=0};
-mn.addEventListener('click',e=>{const b=e.target.closest('.p');if(!b)return;mn.close();const d=b.dataset;if(d.o)oeffne(d.o);if(d.m==='eigene')eigene();if(d.m==='einst')einstellungen();if(d.m==='dop'){filter='dop';ansicht('liste');zeigListe()}});
+$('#menuKn').onclick=()=>{const z=o=>{const f=faecher(o);if(!zaehlbar(o))return f.length;const s=stand(f);return`${s.da}/${s.n}${s.voll?' '+HAKEN:''}`};
+  mn.innerHTML=`<h2>Menü</h2><button class="p" data-m="fort">Fortschritt</button><button class="p" data-m="dop">Doppelte Karten</button><button class="p" data-m="eigene">Autogramm oder Trikotkarte eintragen</button><button class="p" data-m="einst">Einstellungen</button>${ordnerListe().filter(g=>g[1].length).map(([g,l])=>`<h3>${g}</h3>${l.map(([k,n])=>`<button class="p" data-o="${k}">${esc(n)}<span>${z(k)}</span></button>`).join('')}`).join('')}`;mn.showModal();mn.scrollTop=0};
+mn.addEventListener('click',e=>{const b=e.target.closest('.p');if(!b)return;mn.close();const d=b.dataset;if(d.o)oeffne(d.o);if(d.m==='eigene')eigene();if(d.m==='einst')einstellungen();if(d.m==='fort')fortschritt();if(d.m==='dop'){filter='dop';ansicht('liste');zeigListe()}});
 
 /* ---------- Ansagen: Namen oder Nummern nacheinander sprechen ---------- */
 // Klangschrift, damit auch falsch verstandene Namen passen (Kate Klapnick -> Cade Klubnik)
@@ -269,7 +293,7 @@ async function fertigBild(c,ok){lageG=0;const nr=++bildNr;sc.close();const s=sch
   let l=[],g=0,leder='',sicher=true;try{({l,g,leder='',sicher=true}=await lesen(c))}catch{}if(nr!==bildNr||!$('#sTxt'))return;lageG=g;const da=l.filter(x=>x.s>l[0].s-1).slice(0,24).map(x=>x.c);$('#sTxt').textContent=da.length?(sicher?'Erkannt. Stimmt die Karte?':'Spieler erkannt. Wähle unten die richtige Serie.'):VORSCHAU?'Die Namenserkennung läuft erst in der fertigen App. Such die Karte hier unten.':'Den Namen konnte ich nicht lesen. Such die Karte unten.';liste(da);if(da.length){waehle(da[0].id);if(leder&&$('#fVar')){$('#fVar').value=leder;$('#fVar').onchange();$('#sTxt').textContent=leder==='football'?'Erkannt, mit braunem Lederrand. Stimmt das?':'Erkannt, mit grünem Rand. Prüf bitte Variante und Nummer.'}}}
 
 /* ---------- Abgleich mit GitHub ---------- */
-const VERSION=15; // erhöhen, wenn sich karten.js, preise.js oder preise.yml ändern
+const VERSION=17; // erhöhen, wenn sich karten.js, preise.js oder preise.yml ändern
 let V={},stat='';
 const gh=(p,o={})=>fetch(`${GH}/repos/${V.wer}/${V.repo}${p}`,{method:o.m||'GET',cache:'no-store',headers:{Authorization:'Bearer '+V.token,Accept:o.roh?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body:o.b?JSON.stringify(o.b):undefined});
 const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)},enc=s=>new TextEncoder().encode(s);

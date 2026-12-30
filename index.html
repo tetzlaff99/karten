@@ -49,7 +49,7 @@ nav #scanKn{background:var(--flagge);color:#0d1218;padding:0 24px;font-size:18px
 /* Ordner */
 #ordner{display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:0 8px;gap:6px}
 .wahl{display:flex;gap:10px;align-items:center;padding:0 4px}.wahl select{flex:1;font-family:var(--sch);font-weight:600;font-size:19px;background-color:#0d1218cc}
-.wahl b{background:#0d1218cc;border-radius:5px;padding:0 10px;line-height:46px;text-align:center;font-family:var(--sch);font-size:20px;white-space:nowrap}
+.wahl #ordZahl{font-weight:700;border:1px solid var(--linie);background:#0d1218cc;border-radius:5px;padding:0 10px;line-height:46px;text-align:center;font-family:var(--sch);font-size:20px;white-space:nowrap}
 .platz{container-type:size;display:grid;place-items:center}
 .buch{position:relative;width:min(100cqw,71cqh);aspect-ratio:.71;border-radius:5px 9px 9px 5px;background:linear-gradient(90deg,#0009,#0000 3% 5%,#0007 7%,#0000 9%),linear-gradient(140deg,#ffffff1f,#0000 45%),url(leder.jpg) 0 0/170px;padding:2.2% 2.4% 2.2% 8.6%;box-shadow:0 22px 50px #000c,0 3px 8px #000a,inset 0 1px 0 #ffffff30,inset 0 0 0 1px #ffffff12;touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .buch::before{content:"";position:absolute;inset:.9%;border:1px dashed #ffffff26;border-radius:4px;pointer-events:none}
@@ -99,6 +99,12 @@ nav #scanKn{background:var(--flagge);color:#0d1218;padding:0 24px;font-size:18px
 @media(min-width:740px){main{grid-template-columns:minmax(290px,38%) minmax(0,1fr)}#liste{border-radius:0 12px 0 0}nav{grid-template-columns:1fr}nav #ordKn,nav #lisKn{display:none}nav #scanKn{justify-self:center;padding:0 40px}}
 @media(max-height:480px){header{padding-block:0;margin:0;flex-wrap:nowrap}#suchBox{flex:1 1 200px}nav{position:fixed;right:10px;bottom:4px;padding:0;z-index:3}#app{grid-template-rows:auto minmax(0,1fr)}#ordner{grid-template:auto minmax(0,1fr)/minmax(0,1fr) 118px;padding-bottom:6px}.platz{grid-row:1/3}.blaettern{grid-template-columns:1fr 1fr}.blaettern label{grid-column:1/-1;grid-row:1}.wahl{flex-direction:column;align-items:stretch;padding-top:4px}.blaettern{padding-bottom:50px}.k .nm,.k .nm b{font-size:10.5px}.k .nr{font-size:11px}#ordner{gap:4px 6px}.wahl select{font-size:16px;flex:none}}
 
+#ordZahl small{font-size:16px;color:var(--leise)}
+.haken{width:19px;height:19px;vertical-align:-3px;flex:none}.haken circle{fill:#2f9e58}.haken path{fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.kap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;width:100%;text-align:left;padding:12px 0;border-bottom:1px solid #ffffff1c;align-items:center}.kap b{font:600 19px/1.2 var(--sch)}.kp{font:600 19px/1.2 var(--sch);display:flex;justify-content:flex-end;gap:7px;align-items:center}
+.kap .bal{grid-column:1/-1;height:7px;border-radius:2px;background:#0d1218;overflow:hidden}.bal i{display:block;height:100%;background:#aab4be}.kap.voll .bal i{background:#2f9e58}.kap small{font-size:14px;color:var(--leise)}.kap .kr{text-align:right}
+div.kap b{visibility:hidden}.kap.gross1 b,.kap.gross1 .kp{font-size:25px}.kap.gross1 .bal{height:11px}.kapT{font-size:20px;padding:20px 0 4px}
+.fehl button{padding:0;display:grid;grid-template-columns:74px minmax(0,1fr) auto;gap:8px;width:100%;min-height:44px;align-items:center;text-align:left;border-bottom:1px solid #ffffff1c}.fehl span{color:var(--leise)}.fehl b{font:600 18px/1.2 var(--sch)}.fehl small{font-size:14px;color:var(--leise)}
 summary{min-height:44px;line-height:44px;cursor:pointer;color:var(--leise)}
 /* Fenster */
 dialog{border:0;padding:0;color:inherit;background:var(--tafel);max-width:none;max-height:none}
@@ -131,10 +137,10 @@ svg.kurve{width:100%;height:120px;display:block}
 <div id="stadion"></div>
 <div id="app"><header><button id="menuKn" aria-label="Menü öffnen"><i></i><i></i><i></i></button><h1><select id="jahrWahl" aria-label="Saison wählen"></select></h1><div id="stand"></div><div id="suchBox"><input id="suchFest" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Spieler, Team oder Nummer" aria-label="Alle Karten durchsuchen"><button id="mikKn" aria-label="Karten ansagen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button id="suchWeg" aria-label="Suche leeren" hidden>×</button></div></header>
 <main><section id="fund" aria-label="Suchergebnisse" hidden></section><section id="liste" aria-label="Meine Karten"></section>
-<section id="ordner" aria-label="Sammelordner"><div class="wahl"><select id="ordWahl" aria-label="Ordner wählen"></select><b id="ordZahl"></b></div><div class="platz"><div class="buch" tabindex="0" aria-label="Ordnerseite, zum Blättern wischen"><div class="stapel"></div><span class="ruecken"></span></div></div><div class="blaettern"><button id="zur" aria-label="Seite zurück">‹</button><label><span id="seitText"></span><input type="range" id="seitWahl" min="1" aria-label="Seite"></label><button id="vorw" aria-label="Seite vor">›</button></div></section></main>
+<section id="ordner" aria-label="Sammelordner"><div class="wahl"><select id="ordWahl" aria-label="Ordner wählen"></select><button id="ordZahl" aria-label="Fortschritt anzeigen"></button></div><div class="platz"><div class="buch" tabindex="0" aria-label="Ordnerseite, zum Blättern wischen"><div class="stapel"></div><span class="ruecken"></span></div></div><div class="blaettern"><button id="zur" aria-label="Seite zurück">‹</button><label><span id="seitText"></span><input type="range" id="seitWahl" min="1" aria-label="Seite"></label><button id="vorw" aria-label="Seite vor">›</button></div></section></main>
 <nav><button id="ordKn" aria-pressed="true">Ordner</button><button id="scanKn">Karte scannen</button><button id="lisKn" aria-pressed="false">Liste</button></nav></div>
 <dialog id="menu"></dialog><dialog id="blatt" class="blatt"></dialog>
 <dialog id="scan"><video playsinline muted autoplay></video><div id="rahmen"></div><svg id="umriss" aria-hidden="true"><polygon/></svg><div id="scanText" role="status"></div><button class="zu" id="scanZu" aria-label="Schließen">×</button><div class="scanFuss"><button class="kn" id="ausl">Auslösen</button><label class="kn">Foto wählen<input type="file" id="datei" accept="image/*" hidden></label><button class="kn" id="ohne">Ohne Scan suchen</button></div></dialog>
 <div id="toast" popover="manual" role="status"></div>
-<script src="karten.js?v=15"></script><script src="scan.js?v=15"></script><script src="app.js?v=15"></script>
+<script src="karten.js?v=17"></script><script src="scan.js?v=17"></script><script src="app.js?v=17"></script>
 </body></html>

@@ -95,11 +95,36 @@ const IVAR91=IVAR.map(v=>v.k==='pink'?{...v,run:1000}:v.k==='igreen'?{...v,run:1
 const varianten=karte=>karte&&karte.s!=='base'?/^91T/.test(karte.s)?IVAR91:IVAR:VAR;
 const fakt=(karte,k)=>{if(/^run/.test(k))return faktorRun(+k.slice(3));const v=varianten(karte).find(v=>v.k===k);return v?(v.run?faktorRun(v.run):v.x):2.5};
 const HAEUFIG=/^(91TF|91TR|NFLS|TP|PC|BTP|25GH|TM|TD|1YC|4YC|WC|DD|CB|CK|AHC|ATT|GOTG)$/;
+/* ---------- Wie gefragt ist ein Spieler? 1 = normaler Spieler ----------
+   Startwert: in wie vielen Sonderserien Topps ihn zeigt, seine Position, bei Rookies die Nachfrage im Herbst 2026.
+   Danach zählen die laufenden Verkäufe aller Karten dieses Sets (b aus preise.json, nur Summen je Spieler). */
+const kern=p=>p.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’.]/g,'').replace(/\b(jr|sr|ii|iii|iv)\b/g,'').replace(/\s+/g,' ').trim();
+const ROOKIE={'Fernando Mendoza':34,'Jeremiyah Love':12,'Carnell Tate':12,'Ty Simpson':8,'Drew Allar':7,'Cade Klubnik':6,'Garrett Nussmeier':6,'Carson Beck':6,'Makai Lemon':6,'Jordyn Tyson':6,'KC Concepcion':5,'Denzel Boston':5,'Caleb Downs':5,'Arvell Reese':5,'David Bailey':4.5,'Sonny Styles':4.5,'Jonah Coleman':4.5,'Jadarian Price':4,'Kenyon Sadiq':4,'Rueben Bain Jr.':4,'Omar Cooper Jr.':3.5,'Mansoor Delane':3,"De'Zhaun Stribling":3,'Zachariah Branch':3,'Eli Stowers':3,'Nick Singleton':2.6,'Kaytron Allen':2.3,'Mike Washington Jr.':2.4,'Emmett Johnson':2.2,'Elijah Sarratt':2.4,'Germie Bernard':2,'Antonio Williams':1.9};
+// Stars, bei denen die Zahl der Sonderserien die Nachfrage schlecht trifft
+const STAR={'Patrick Mahomes II':8.5,'Travis Kelce':3.2,'Jalen Hurts':3.6,'Shedeur Sanders':4,'Jaxson Dart':5,'Sam Darnold':3,'Bryce Young':2.3,'Malik Nabers':2.4,'Travis Hunter':2.4,'Micah Parsons':2.2,'Brock Bowers':3,'Marvin Harrison Jr.':1.9,'J.J. McCarthy':2.1,'Cam Skattebo':2.5,'Omarion Hampton':1.9,'George Kittle':1.8,'T.J. Watt':1.6,'Aidan Hutchinson':1.5,'Mike Evans':1.3,'Kayshon Boutte':1.1,'Hunter Henry':1,'Jacoby Brissett':1.1};
+
+const liste=s=>new Set(s.split(';')),QB=liste("Kyler Murray;Jacoby Brissett;Michael Penix Jr.;Bryce Young;Tua Tagovailoa;Geno Smith;Tyler Shough;Aaron Rodgers;Sam Darnold;Shedeur Sanders;Dillon Gabriel;Quinn Ewers;Malik Willis;Spencer Rattler;Daniel Jones;Cole Payton;Taylen Green;Behren Morton;Athan Kaliakmanis"),
+KICKER=liste("Harrison Butker;Brandon Aubrey;Cameron Dicker;Tyler Bass;Cam Little"),LINIE=liste("Dion Dawkins;Quenton Nelson;Joe Alt;Will Campbell;Jordan Mailata;Penei Sewell;Joe Thuney;Jonah Laulu;Kadyn Proctor;Spencer Fano;Monroe Freeling;Blake Miller;Francis Mauigoa;Olaivavega Ioane;Logan Jones"),
+ABWEHR=liste("Will Johnson;Jalon Walker;A.J. Terrell;Roquan Smith;Kyle Hamilton;Jaylon Johnson;Trey Hendrickson;Pete Werner;Carson Schwesinger;Mason Graham;Quinnen Williams;Pat Surtain II;Nik Bonitto;Jalen Carter;Derek Stingley Jr.;Will Anderson Jr.;Josh Hines-Allen;Nick Bolton;Chris Jones;Khalil Mack;Byron Young;Chop Robinson;Byron Murphy II;Byron Murphy;Christian Gonzalez;Milton Williams;Nick Bosa;Cameron Jordan;Abdul Carter;Brian Burns;Dexter Lawrence;Will McDonald IV;Sauce Gardner;Cooper DeJean;Jordan Davis;Joey Porter Jr.;Jalen Ramsey;Patrick Queen;Devon Witherspoon;Leonard Williams;Fred Warner;Vita Vea;Budda Baker;Cobee Bryant;Nnamdi Madubuike;Malaki Starks;Ed Oliver;Jaycee Horn;Montez Sweat;DJ Turner;Shemar Stewart;DaRon Bland;Talanoa Hufanga;Xavier McKinney;Rashan Gary;Kamari Lassiter;Danielle Hunter;Derrick Brown;Laiatu Latu;Travon Walker;Jared Verse;Kobie Turner;Jonathan Greenard;Chase Young;Kayvon Thibodeaux;Quinyon Mitchell;Jack Campbell;Zack Baun;Cameron Heyward;T'Vondre Sweat;Jeffery Simmons;Daron Payne;Frankie Luvu;Bobby Wagner;Derrick Moore;Peter Woods;Keldric Faulk;Akheem Mesidor;Davison Igbinosun;Dillon Thieneman;Malachi Lawrence;Chris Johnson II;Cashius Howell;Romello Height;Zion Young;Tyler Onyedim;Kayden McDonald;Chris McClellan;Bryce Boettcher;Brandon Cisse;T.J. Parker;Jacob Rodriguez;Avieon Terrell;Colton Hood;Caleb Banks;Anthony Hill Jr.;Dani Dennis-Sutton;Uar Bernard");
+const START=new Map;{const ins=new Map,rc=new Set;for(const c of KARTEN)if(c.art==='rc')rc.add(c.p);for(const c of KARTEN)if(c.s!=='base'&&!/^(SBOC|CEOC|91TR|57RV)$/.test(c.s)){const n=kern(c.p);(ins.get(n)||ins.set(n,new Set).get(n)).add(c.s)}
+  for(const c of KARTEN){if(c.art==='team'||c.art==='kombi')continue;const n=kern(c.p),z=ins.get(n)?.size||0;if(START.has(n))continue;
+    const pos=QB.has(c.p)?1.5:KICKER.has(c.p)?.8:LINIE.has(c.p)?.55:ABWEHR.has(c.p)?.75:1;
+    START.set(n,rc.has(c.p)?ROOKIE[c.p]||(c.s==='base'&&+c.nr>364?1.3:1.7)*pos*Math.pow(1.3,z):STAR[c.p]||Math.pow(1.16,z)*pos*(c.s==='base'&&+c.nr>260&&+c.nr<271?1.5:1))}}
+const mitteVon=a=>{a=[...a].sort((x,y)=>x-y);return a[a.length>>1]},STAERKEN=new WeakMap,OHNE={};
+function staerken(b){const key=b||OHNE;if(STAERKEN.has(key))return STAERKEN.get(key);let m=START;
+  if(b&&b.t>0){const summe=[...START.values()].reduce((x,y)=>x+y,0),V=1500,neu=new Map;for(const [n,s] of START)neu.set(n,((b.s[n]||0)+V*s/summe)/(b.t+V));
+    const f=mitteVon(START.values())/mitteVon(neu.values());m=new Map([...neu].map(([n,x])=>[n,Math.max(.35,Math.min(80,x*f))]))}
+  // Paketpreis: Was ein komplettes Set kostet (45 von rund 50 $), verteilt auf die 400 Karten nach Beliebtheit
+  let ges=0;for(const c of KARTEN)if(c.s==='base')ges+=c.art==='team'||c.art==='kombi'?.8:m.get(kern(c.p))||1;
+  const r={m,einheit:45/ges};STAERKEN.set(key,r);return r}
+const staerke=(karte,b)=>karte.art==='team'||karte.art==='kombi'?karte.wer?1.4:.8:staerken(b).m.get(kern(karte.p))||1;
 // Richtwerte in Dollar für nummerierte Karten eines normalen Spielers, aus Verkäufen und Angeboten vom Herbst 2026:
 // /99 Green Football Bills-Team 8, Cowboys-Duo 10; /76 Independence Day Brissett 4, Harrison 20; /25 Orange Football Doubs 10, Pierce 20 (Angebote)
 const RICHT=[[1,200],[5,60],[10,30],[25,14],[50,11],[76,9],[99,7.5],[150,5],[250,4],[399,3],[1200,1.8],[2026,1.5]];
-const anker=(r,karte)=>{if(karte.s!=='base'&&!HAEUFIG.test(karte.s))return null;let x=RICHT.at(-1)[1];for(let i=0;i<RICHT.length;i++){const [a,y]=RICHT[i];if(r<=a){if(!i||r===a){x=y;break}const [c,z]=RICHT[i-1];x=Math.exp(Math.log(z)+(Math.log(y)-Math.log(z))*(Math.log(r)-Math.log(c))/(Math.log(a)-Math.log(c)));break}}return x*(karte.art==='rc'?1.4:karte.s==='GOTG'?4:1)};
-// Paketpreis in Dollar: Was ist die Karte wert, wenn sie niemand einzeln kauft? Maßstab sind verkaufte Komplettsets (400 Karten für 45 bis 55 $).
-// null = seltene Serie, dann zählen nur echte Verkäufe
-const paket=(karte,k)=>{const x=karte.s==='base'?(karte.art==='rc'?.15:karte.art==='team'||karte.art==='kombi'?.06:+karte.nr>260&&+karte.nr<271?.2:.08):HAEUFIG.test(karte.s)?.3:null;return x===null?null:k==='base'?x:Math.max(karte.s==='base'?.3:.5,x*2*fakt(karte,k))};
-if(typeof module!=='undefined')module.exports={fakt,anker,paket,HAEUFIG,SAISONS,TEAMS,INSERTS,KARTEN,K,VAR,IVAR,faktorRun,varianten};
+const anker=(r,karte,b)=>{if(karte.s!=='base'&&!HAEUFIG.test(karte.s))return null;let x=RICHT.at(-1)[1];for(let i=0;i<RICHT.length;i++){const [a,y]=RICHT[i];if(r<=a){if(!i||r===a){x=y;break}const [c,z]=RICHT[i-1];x=Math.exp(Math.log(z)+(Math.log(y)-Math.log(z))*(Math.log(r)-Math.log(c))/(Math.log(a)-Math.log(c)));break}}
+  return x*Math.max(.85,Math.min(5,Math.pow(staerke(karte,b),.4)))};
+// Wert in Dollar, wenn es keine Einzelverkäufe gibt, für jeden Spieler einzeln. satz = aktueller Setpreis / 50 $.
+// Varianten: 15 verschiedene Diamante Foils wurden für 10 $ verkauft, Love in Diamante und Rainbow für 3 bis 5 $. null = seltene Serie, dann zählen nur echte Verkäufe.
+const paket=(karte,k,b,satz=1)=>{const s=staerke(karte,b);if(karte.s!=='base')return HAEUFIG.test(karte.s)?.25*Math.pow(s,.5)*(k==='base'?1:fakt(karte,k)*.9)*satz:null;
+  return k==='base'?staerken(b).einheit*s*satz:.3*fakt(karte,k)*Math.pow(s,.85)*Math.sqrt(satz)};
+if(typeof module!=='undefined')module.exports={kern,staerke,staerken,fakt,anker,paket,HAEUFIG,SAISONS,TEAMS,INSERTS,KARTEN,K,VAR,IVAR,faktorRun,varianten};
